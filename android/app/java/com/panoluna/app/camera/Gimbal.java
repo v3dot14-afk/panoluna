@@ -241,7 +241,15 @@ public final class Gimbal {
 
         try {
             while (System.currentTimeMillis() < deadline) {
-                CameraClient.GimbalAngle angle = client.fetchGimbalAngleBlocking(requestTimeoutMs);
+                CameraClient.GimbalAngle angle;
+                try {
+                    angle = client.fetchGimbalAngleBlocking(requestTimeoutMs);
+                } catch (Exception firstReadError) {
+                    // Остановить последний MOVE перед единственной безопасной повторной попыткой.
+                    client.gimbalStop();
+                    Thread.sleep(120L);
+                    angle = client.fetchGimbalAngleBlocking(requestTimeoutMs);
+                }
                 if (angle.yaw == null || angle.pitch == null || angle.grf == null
                         || Float.isNaN(angle.yaw) || Float.isInfinite(angle.yaw)
                         || Float.isNaN(angle.pitch) || Float.isInfinite(angle.pitch)) {
@@ -299,8 +307,10 @@ public final class Gimbal {
                     break;
                 }
 
-                float panCommand = clamp(panError / 25f, -FASTEST_SPEED, FASTEST_SPEED);
-                float tiltCommand = clamp(tiltError / 25f, -FASTEST_SPEED, FASTEST_SPEED);
+                float panCommand = absPanError <= panToleranceDeg ? 0f
+                        : clamp(panError / 25f, -FASTEST_SPEED, FASTEST_SPEED);
+                float tiltCommand = absTiltError <= safeTiltToleranceDeg ? 0f
+                        : clamp(tiltError / 25f, -FASTEST_SPEED, FASTEST_SPEED);
                 if (Math.abs(panCommand) < 0.08f && absPanError > panToleranceDeg) {
                     panCommand = panError > 0f ? 0.08f : -0.08f;
                 }

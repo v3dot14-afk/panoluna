@@ -325,31 +325,34 @@ public final class PanoShooter {
             cursor++;
             publishProgress(cursor, shots.size());
 
-            // ГЛАВНОЕ УСКОРЕНИЕ: гимбал едет к следующей точке, ПОКА камера пишет
-            // этот кадр. Раньше порядок был «снять → ждать записи → ехать», и 1.3 с
-            // движения стояли в очереди. Теперь они целиком прячутся в окне записи.
-            //
-            // Это безопасно: позиция гимбала — dead reckoning по командам скорости
-            // (реальную позицию прошивка не отдаёт), а запись файла идёт своим
-            // каналом на камере. Снимок к этому моменту уже ПРИНЯТ камерой —
-            // TAKE_PICTURE отвечает на приём, а не на запись файла.
+            // Обычный режим прячет движение к следующей точке в окно записи предыдущего кадра.
+            // Для угловой обратной связи сначала дожидаемся записи: частые GET_ANGLE во время
+            // записи могли конкурировать за ответы камеры и приводить к таймауту команды 226.
+            boolean writeWaitedBeforeMove = false;
+            if (BuildConfig.ANGLE_FEEDBACK && cursor < shots.size()
+                    && !stopRequested.get() && !pauseRequested.get()) {
+                awaitWrite(false);
+                writeWaitedBeforeMove = true;
+            }
             if (cursor < shots.size() && !stopRequested.get() && !pauseRequested.get()) {
                 PanoPlan.Shot next = shots.get(cursor);
                 positioned = moveTo(next);
                 if (BuildConfig.ANGLE_FEEDBACK && !positioned) {
-                    awaitWrite(false);
+                    if (!writeWaitedBeforeMove) {
+                        awaitWrite(false);
+                    }
                     setState(State.ERROR);
                     publishError("Остановлено до кадра " + (cursor + 1)
                             + ": фактический угол не достиг точки " + next.label());
                     return;
                 }
             }
-            // Дождаться записи ПЕРЕД следующим снимком (а не перед движением).
-            // После последнего кадра достаточно короткой проверки: полное ожидание
-            // «камера свободна» давало лишние 5 секунд в конце, а файл камера
-            // допишет и без нас — сессия закрывается только после ответа на снимок.
+            // В обычном режиме ждём запись после движения. Угловой режим ждёт её до
+            // движения; после последнего кадра достаточно короткой проверки хвоста.
             if (cursor < shots.size()) {
-                awaitWrite(positioned);
+                if (!writeWaitedBeforeMove) {
+                    awaitWrite(positioned);
+                }
             } else {
                 awaitWriteTail();
             }
