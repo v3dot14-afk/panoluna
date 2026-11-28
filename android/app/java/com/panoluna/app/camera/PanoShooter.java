@@ -122,7 +122,7 @@ public final class PanoShooter {
         setState(State.RUNNING);
         log("Панорама из " + plan.size() + " кадров");
         if (BuildConfig.ANGLE_FEEDBACK) {
-            log("Эксперимент: движение MOVE с обратной связью GET_ANGLE; кадр только после подтверждения угла");
+            log("Эксперимент: MOVE + GET_ANGLE; допуск наклона нижнего ряда ±3°, прочих точек ±1,25°");
         }
         worker.execute(new Runnable() {
             @Override
@@ -417,7 +417,9 @@ public final class PanoShooter {
                     }
                 };
                 if (BuildConfig.ANGLE_FEEDBACK) {
-                    gimbal.driveToMeasured(shot.pan, shot.tilt, 20_000L, camera, done);
+                    float tiltTolerance = shot.row == 0 ? 3f : 1.25f;
+                    gimbal.driveToMeasured(shot.pan, shot.tilt, tiltTolerance,
+                            20_000L, camera, done);
                 } else {
                     gimbal.driveTo(shot.pan, shot.tilt, 20_000L, camera, done);
                 }

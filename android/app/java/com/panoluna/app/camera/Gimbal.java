@@ -219,9 +219,10 @@ public final class Gimbal {
      * фактическим yaw/pitch из GET_ANGLE. Недостижимая или неподвижная цель завершается
      * ошибкой; вызывающий код в этом режиме не должен снимать кадр по расчётной позиции.
      */
-    public void driveToMeasured(float targetPan, float targetTilt, long timeoutMs,
-                                CameraClient client, Callback callback) {
-        final float toleranceDeg = 1.25f;
+    public void driveToMeasured(float targetPan, float targetTilt, float tiltToleranceDeg,
+                                long timeoutMs, CameraClient client, Callback callback) {
+        final float panToleranceDeg = 1.25f;
+        final float safeTiltToleranceDeg = clamp(tiltToleranceDeg, 1.25f, 3f);
         final long requestTimeoutMs = Math.min(1800L,
                 Math.max(600L, settings.getRequestTimeoutMs()));
         final long deadline = System.currentTimeMillis() + Math.max(500L, timeoutMs);
@@ -258,7 +259,7 @@ public final class Gimbal {
                 float absTiltError = Math.abs(tiltError);
                 long now = System.currentTimeMillis();
 
-                if (absPanError <= toleranceDeg && absTiltError <= toleranceDeg) {
+                if (absPanError <= panToleranceDeg && absTiltError <= safeTiltToleranceDeg) {
                     if (!stopSent) {
                         client.gimbalStop();
                         stopSent = true;
@@ -289,21 +290,21 @@ public final class Gimbal {
                 }
                 previousYaw = actualYaw;
                 previousPitch = actualPitch;
-                if (absPanError > toleranceDeg && now - panMotionAt > 1800L) {
+                if (absPanError > panToleranceDeg && now - panMotionAt > 1800L) {
                     failure = "pan не меняется; цель может быть недостижима";
                     break;
                 }
-                if (absTiltError > toleranceDeg && now - tiltMotionAt > 1800L) {
+                if (absTiltError > safeTiltToleranceDeg && now - tiltMotionAt > 1800L) {
                     failure = "tilt не меняется; цель может быть недостижима";
                     break;
                 }
 
                 float panCommand = clamp(panError / 25f, -FASTEST_SPEED, FASTEST_SPEED);
                 float tiltCommand = clamp(tiltError / 25f, -FASTEST_SPEED, FASTEST_SPEED);
-                if (Math.abs(panCommand) < 0.08f && absPanError > toleranceDeg) {
+                if (Math.abs(panCommand) < 0.08f && absPanError > panToleranceDeg) {
                     panCommand = panError > 0f ? 0.08f : -0.08f;
                 }
-                if (Math.abs(tiltCommand) < 0.08f && absTiltError > toleranceDeg) {
+                if (Math.abs(tiltCommand) < 0.08f && absTiltError > safeTiltToleranceDeg) {
                     tiltCommand = tiltError > 0f ? 0.08f : -0.08f;
                 }
                 if (!client.gimbalVelocity(panCommand, tiltCommand)) {
@@ -331,7 +332,8 @@ public final class Gimbal {
 
         if (listener != null) {
             listener.onGimbalAngle("GET_ANGLE цель pan " + round(targetPan) + " tilt "
-                    + round(targetTilt) + "; факт yaw " + round(actualYaw) + " pitch "
+                    + round(targetTilt) + " (допуск pan ±" + round(panToleranceDeg)
+                    + ", tilt ±" + round(safeTiltToleranceDeg) + "); факт yaw " + round(actualYaw) + " pitch "
                     + round(actualPitch) + " grf=" + grf
                     + (reached ? " — достигнута" : " — НЕ достигнута: " + failure));
         }
