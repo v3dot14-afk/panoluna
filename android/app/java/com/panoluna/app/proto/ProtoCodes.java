@@ -163,6 +163,8 @@ public final class ProtoCodes {
         public static final int MOVE = 1;
         public static final int BACK_CENTER = 2;
         public static final int SELFIE_TOGGLE = 3;
+        /** GET_ANGLE из открытой схемы; поддержку проверяем отдельно для каждой прошивки. */
+        public static final int GET_ANGLE = 6;
     }
 
     /** Поля GetOptions/SetOptions. */

@@ -69,6 +69,11 @@
     <string name="main_disconnect">Отключиться</string>
     <string name="log_hint">Долгое нажатие по журналу — скопировать весь лог</string>
     <string name="main_log">Журнал</string>
+    <string name="main_log_angle_probe_description">Журнал; долгое нажатие — проверить GET_ANGLE (только чтение)</string>
+    <string name="gimbal_angle_probe_disconnected">GET_ANGLE: пропуск — камера не подключена</string>
+    <string name="gimbal_angle_probe_started">Отправлен GET_ANGLE; команда только читает положение и не двигает гимбал</string>
+    <string name="gimbal_angle_probe_result">Ответ GET_ANGLE: cmd=0x%1$04X grf=%2$s roll=%3$s pitch=%4$s yaw=%5$s protobuf=%6$s</string>
+    <string name="gimbal_angle_probe_error">GET_ANGLE: ошибка запроса: %1$s</string>
 
     <!-- Управление панорамой -->
     <string name="pano_title">Съёмка панорамы</string>

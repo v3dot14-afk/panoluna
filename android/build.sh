@@ -24,10 +24,16 @@ DIST="$ROOT/../dist"
 
 # Версия для имени APK: PanoLuna-<versionName>.apk (из манифеста).
 VERSION="$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' "$APP/AndroidManifest.xml" | head -1)"
+VERSION_CODE="$(sed -n 's/.*android:versionCode="\([^"]*\)".*/\1/p' "$APP/AndroidManifest.xml" | head -1)"
 if [ -z "$VERSION" ]; then
     VERSION="dev"
 fi
-APK_NAME="PanoLuna-${VERSION}.apk"
+if [ -z "$VERSION_CODE" ]; then
+    VERSION_CODE=1
+fi
+VERSION_NAME="${PANOLUNA_VERSION_NAME:-$VERSION}"
+VERSION_CODE="${PANOLUNA_VERSION_CODE:-$VERSION_CODE}"
+APK_NAME="${PANOLUNA_APK_NAME:-PanoLuna-${VERSION_NAME}.apk}"
 
 AAPT2="$TOOLS/aapt2"
 ANDROID_JAR="$TOOLS/android.jar"
@@ -100,20 +106,46 @@ mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex"
 "$AAPT2" compile --dir "$APP/res" -o "$OUT/res.zip"
 
 log "aapt2 link"
+# Подмена версии только во временной копии манифеста позволяет собрать тестовый APK
+# с более высоким versionCode, не меняя версию рабочего приложения в исходниках.
+LINK_MANIFEST="$OUT/AndroidManifest.xml"
+python3 - "$APP/AndroidManifest.xml" "$LINK_MANIFEST" "$VERSION_CODE" "$VERSION_NAME" <<'PY'
+import re
+import sys
+source, target, code, name = sys.argv[1:]
+text = open(source, encoding="utf-8").read()
+text = re.sub(r'android:versionCode="[^"]+"', 'android:versionCode="' + code + '"', text, count=1)
+text = re.sub(r'android:versionName="[^"]+"', 'android:versionName="' + name + '"', text, count=1)
+open(target, "w", encoding="utf-8").write(text)
+PY
 "$AAPT2" link \
     -o "$OUT/linked.apk" \
     -I "$ANDROID_JAR" \
-    --manifest "$APP/AndroidManifest.xml" \
+    --manifest "$LINK_MANIFEST" \
     --java "$OUT/gen" \
     --min-sdk-version 24 \
     --target-sdk-version 34 \
-    --version-code 1 \
-    --version-name 1.0 \
+    --version-code "$VERSION_CODE" \
+    --version-name "$VERSION_NAME" \
     "$OUT/res.zip"
 
 # ---- 4. Java -----------------------------------------------------------
 log "ecj"
-find "$APP/java" "$OUT/gen" -name '*.java' > "$OUT/sources.txt"
+# BuildConfig генерируется отдельно: диагностическая кнопка существует только в APK,
+# собранном явно с PANOLUNA_DEBUG=true.
+mkdir -p "$OUT/gen/com/panoluna/app"
+python3 - "$APP/java/com/panoluna/app/BuildConfig.java" "$OUT/gen/com/panoluna/app/BuildConfig.java" <<'PY'
+import os
+import sys
+source, target = sys.argv[1:]
+text = open(source, encoding="utf-8").read()
+debug = os.environ.get("PANOLUNA_DEBUG", "false").lower() in ("1", "true", "yes")
+text = text.replace("public static final boolean DEBUG = false;",
+                    "public static final boolean DEBUG = " + str(debug).lower() + ";")
+open(target, "w", encoding="utf-8").write(text)
+PY
+find "$APP/java" -name '*.java' ! -name 'BuildConfig.java' > "$OUT/sources.txt"
+find "$OUT/gen" -name '*.java' >> "$OUT/sources.txt"
 wc -l < "$OUT/sources.txt" | xargs printf '  %s file sorgente\n'
 "$JAVA" -jar "$ECJ" \
     -bootclasspath "$ANDROID_JAR" \

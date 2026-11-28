@@ -14,6 +14,7 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.panoluna.app.BuildConfig;
 import com.panoluna.app.PanoLunaApp;
 import com.panoluna.app.R;
 import com.panoluna.app.camera.PanoPlan;
@@ -54,6 +55,7 @@ public final class PanoramaActivity extends Activity {
     private TextView logText;
     private android.widget.ScrollView logScroll;
     private final java.util.ArrayDeque<String> logHistory = new java.util.ArrayDeque<String>();
+    private boolean gimbalAngleProbeInProgress;
     private static final int LOG_HISTORY_LINES = 500;
     private ImageButton startButton;
     private ImageButton pauseButton;
@@ -219,6 +221,17 @@ public final class PanoramaActivity extends Activity {
             logScroll.setOnLongClickListener(copyLog);
         }
         // Журнал скрыт по умолчанию — открывается кнопкой в нижней панели.
+        if (BuildConfig.DEBUG) {
+            findViewById(R.id.btn_log).setContentDescription(
+                    getString(R.string.main_log_angle_probe_description));
+            findViewById(R.id.btn_log).setOnLongClickListener(new View.OnLongClickListener() {
+                @Override
+                public boolean onLongClick(View v) {
+                    probeGimbalAngle();
+                    return true;
+                }
+            });
+        }
         findViewById(R.id.btn_log).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -350,6 +363,47 @@ public final class PanoramaActivity extends Activity {
 
         applyState(app.shooter().getState());
         applyConnection(app.isCameraConnected(), null);
+    }
+
+    /** Отправляет временную read-only пробу GET_ANGLE и выводит ответ в экранный журнал. */
+    private void probeGimbalAngle() {
+        if (gimbalAngleProbeInProgress) {
+            return;
+        }
+        if (logScroll != null) {
+            logScroll.setVisibility(View.VISIBLE);
+        }
+        if (!app.isCameraConnected()) {
+            log(getString(R.string.gimbal_angle_probe_disconnected));
+            refreshLogText();
+            return;
+        }
+
+        gimbalAngleProbeInProgress = true;
+        log(getString(R.string.gimbal_angle_probe_started));
+        app.camera().fetchGimbalAngle(new com.panoluna.app.camera.CameraClient.Callback<com.panoluna.app.camera.CameraClient.GimbalAngle>() {
+            @Override
+            public void onResult(com.panoluna.app.camera.CameraClient.GimbalAngle angle) {
+                gimbalAngleProbeInProgress = false;
+                String grf = angle.grf == null ? "--" : String.valueOf(angle.grf);
+                log(getString(R.string.gimbal_angle_probe_result,
+                        angle.responseCode, grf, formatAngle(angle.roll),
+                        formatAngle(angle.pitch), formatAngle(angle.yaw), angle.rawHex));
+            }
+
+            @Override
+            public void onError(String message) {
+                gimbalAngleProbeInProgress = false;
+                log(getString(R.string.gimbal_angle_probe_error, message));
+            }
+        });
+    }
+
+    private static String formatAngle(Float value) {
+        if (value == null || Float.isNaN(value) || Float.isInfinite(value)) {
+            return "--";
+        }
+        return String.format(java.util.Locale.US, "%.3f", value);
     }
 
     /**

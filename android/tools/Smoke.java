@@ -70,6 +70,24 @@ public final class Smoke {
         check(stop.length == 4 && (stop[0] & 0xFF) == 0x08 && stop[1] == 1
                 && (stop[2] & 0xFF) == 0x12 && stop[3] == 0, "stop = 08 01 12 00");
 
+        // 6а. GET_ANGLE — только запрос текущего положения, без параметров движения.
+        byte[] getAngle = Messages.gimbalGetAngle();
+        check(getAngle.length == 2 && (getAngle[0] & 0xFF) == 0x08
+                        && (getAngle[1] & 0xFF) == 0x06,
+                "GET_ANGLE payload = 08 06");
+        Proto.Writer angleReply = new Proto.Writer();
+        angleReply.int32(1, 0).float32(2, 1.25f).float32(3, -2.5f).float32(4, 180f);
+        Messages.GimbalAngleResponse parsedAngle =
+                Messages.gimbalAngleResponse(angleReply.toByteArray());
+        check(parsedAngle.grf != null && parsedAngle.grf == 0, "GET_ANGLE grf разобран");
+        check(parsedAngle.roll != null && Math.abs(parsedAngle.roll - 1.25f) < 0.001f,
+                "GET_ANGLE roll разобран как float");
+        check(parsedAngle.pitch != null && Math.abs(parsedAngle.pitch + 2.5f) < 0.001f,
+                "GET_ANGLE pitch разобран как float");
+        check(parsedAngle.yaw != null && Math.abs(parsedAngle.yaw - 180f) < 0.001f,
+                "GET_ANGLE yaw разобран как float");
+        check(parsedAngle.rawHex.length() > 0, "GET_ANGLE сохраняет исходный ответ");
+
         // 6б. Объявление прямого эфира: SET_ACCESS_CAMERA_FILE_STATE(LIVE_VIEW=5) = 08 05.
         // По данным Ripwords, команда разворачивает камеру до START_LIVE_STREAM; без потока гимбал заблокирован.
         byte[] announce = Messages.setAccessCameraFileState(5);

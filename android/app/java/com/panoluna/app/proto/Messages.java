@@ -115,6 +115,51 @@ public final class Messages {
         return w.toByteArray();
     }
 
+    /** Формирует запрос только для чтения GIMBAL_ACTION_GET_ANGLE (6). */
+    public static byte[] gimbalGetAngle() {
+        return gimbalAction(ProtoCodes.GimbalAction.GET_ANGLE);
+    }
+
+    /** Ответ GET_ANGLE с исходными байтами protobuf для диагностики прошивки. */
+    public static final class GimbalAngleResponse {
+        public Integer grf;
+        public Float roll;
+        public Float pitch;
+        public Float yaw;
+        public String rawHex;
+    }
+
+    public static GimbalAngleResponse gimbalAngleResponse(byte[] payload) {
+        GimbalAngleResponse result = new GimbalAngleResponse();
+        Proto.Reader reader = new Proto.Reader(payload);
+        for (Proto.Field field : reader.fields()) {
+            if (field.number == 1 && field.isVarint()) {
+                result.grf = field.asInt();
+            } else if (field.number >= 2 && field.number <= 4
+                    && field.wireType == Proto.WIRE_FIXED32) {
+                float value = field.asFloat();
+                if (field.number == 2) {
+                    result.roll = value;
+                } else if (field.number == 3) {
+                    result.pitch = value;
+                } else {
+                    result.yaw = value;
+                }
+            }
+        }
+        StringBuilder hex = new StringBuilder();
+        if (payload != null) {
+            for (byte value : payload) {
+                if (hex.length() > 0) {
+                    hex.append(' ');
+                }
+                hex.append(String.format(java.util.Locale.US, "%02X", value & 0xFF));
+            }
+        }
+        result.rawHex = hex.length() == 0 ? "<empty>" : hex.toString();
+        return result;
+    }
+
     /** Задаёт аппаратный уровень скорости гимбала: 1 — низкий, 2 — средний, 3 — высокий. */
     public static byte[] setGimbalSpeed(int level) {
         Proto.Writer inner = new Proto.Writer();

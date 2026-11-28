@@ -69,6 +69,11 @@
     <string name="main_disconnect">Disconnect</string>
     <string name="log_hint">Long-press the log to copy the whole log</string>
     <string name="main_log">Log</string>
+    <string name="main_log_angle_probe_description">Log; long-press to probe GET_ANGLE (read-only)</string>
+    <string name="gimbal_angle_probe_disconnected">GET_ANGLE skipped: camera is not connected</string>
+    <string name="gimbal_angle_probe_started">GET_ANGLE sent; this reads position only and does not move the gimbal</string>
+    <string name="gimbal_angle_probe_result">GET_ANGLE reply: cmd=0x%1$04X grf=%2$s roll=%3$s pitch=%4$s yaw=%5$s protobuf=%6$s</string>
+    <string name="gimbal_angle_probe_error">GET_ANGLE request failed: %1$s</string>
 
     <!-- Управление панорамой -->
     <string name="pano_title">Panorama capture</string>

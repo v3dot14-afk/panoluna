@@ -110,6 +110,36 @@ public final class CameraClient {
         public Integer captureSeconds;
     }
 
+    /** Ответ диагностического GET_ANGLE; rawHex сохраняет неизвестную схему прошивки. */
+    public static final class GimbalAngle {
+        public int responseCode;
+        public Integer grf;
+        public Float roll;
+        public Float pitch;
+        public Float yaw;
+        public String rawHex;
+    }
+
+    /** Только читает позу гимбала, не посылает команду движения или задания угла. */
+    public void fetchGimbalAngle(final Callback<GimbalAngle> callback) {
+        run(ProtoCodes.GIMBAL_CONTROL, Messages.gimbalGetAngle(),
+                settings.getRequestTimeoutMs(), new ValueReader<GimbalAngle>() {
+                    @Override
+                    public GimbalAngle read(Ucd2.Frame frame) {
+                        Messages.GimbalAngleResponse response =
+                                Messages.gimbalAngleResponse(frame.payload);
+                        GimbalAngle angle = new GimbalAngle();
+                        angle.responseCode = frame.code;
+                        angle.grf = response.grf;
+                        angle.roll = response.roll;
+                        angle.pitch = response.pitch;
+                        angle.yaw = response.yaw;
+                        angle.rawHex = response.rawHex;
+                        return angle;
+                    }
+                }, callback);
+    }
+
     public void fetchCameraInfo(final Callback<CameraInfo> callback) {
         run(ProtoCodes.GET_OPTIONS,
                 Messages.getOptions(ProtoCodes.OptionType.CAMERA_TYPE,
