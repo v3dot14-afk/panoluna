@@ -3,6 +3,7 @@ package com.panoluna.app.camera;
 import android.os.Handler;
 import android.os.Looper;
 
+import com.panoluna.app.BuildConfig;
 import com.panoluna.app.data.Settings;
 import com.panoluna.app.proto.ProtoCodes;
 
@@ -120,6 +121,9 @@ public final class PanoShooter {
         gimbal.resetPosition(0f, 0f);
         setState(State.RUNNING);
         log("Панорама из " + plan.size() + " кадров");
+        if (BuildConfig.ANGLE_FEEDBACK) {
+            log("Эксперимент: движение MOVE с обратной связью GET_ANGLE; кадр только после подтверждения угла");
+        }
         worker.execute(new Runnable() {
             @Override
             public void run() {
@@ -290,7 +294,13 @@ public final class PanoShooter {
             // Обычно гимбал уже на месте: предыдущий проход отвёл его к этой точке
             // ОДНОВРЕМЕННО с записью предыдущего кадра.
             if (!positioned) {
-                moveTo(shot);
+                boolean reached = moveTo(shot);
+                if (BuildConfig.ANGLE_FEEDBACK && !reached) {
+                    setState(State.ERROR);
+                    publishError("Кадр " + (cursor + 1) + " не снят: фактический угол "
+                            + "не достиг точки " + shot.label());
+                    return;
+                }
                 if (stopRequested.get()) {
                     setState(State.STOPPED);
                     return;
@@ -324,8 +334,15 @@ public final class PanoShooter {
             // каналом на камере. Снимок к этому моменту уже ПРИНЯТ камерой —
             // TAKE_PICTURE отвечает на приём, а не на запись файла.
             if (cursor < shots.size() && !stopRequested.get() && !pauseRequested.get()) {
-                moveTo(shots.get(cursor));
-                positioned = true;
+                PanoPlan.Shot next = shots.get(cursor);
+                positioned = moveTo(next);
+                if (BuildConfig.ANGLE_FEEDBACK && !positioned) {
+                    awaitWrite(false);
+                    setState(State.ERROR);
+                    publishError("Остановлено до кадра " + (cursor + 1)
+                            + ": фактический угол не достиг точки " + next.label());
+                    return;
+                }
             }
             // Дождаться записи ПЕРЕД следующим снимком (а не перед движением).
             // После последнего кадра достаточно короткой проверки: полное ожидание
@@ -375,38 +392,48 @@ public final class PanoShooter {
         return false;
     }
 
-    private void moveTo(final PanoPlan.Shot shot) {
+    private boolean moveTo(final PanoPlan.Shot shot) {
         log("Точка " + shot.label() + "  pan " + Math.round(shot.pan) + "  tilt "
                 + Math.round(shot.tilt));
         final Object lock = new Object();
         final boolean[] reached = new boolean[1];
+        final boolean[] completed = new boolean[1];
         // Не отправляем 118 непосредственно перед каждой точкой: объявление делается при
         // запуске/восстановлении потока, а отдельный эффект команды на активном стриме не
         // подтверждён автоматизированным тестом. См. docs/PROTOCOL.md.
-        // Поворот гимбала по схеме: GIMBAL_CONTROL, вектор скорости к точке плана.
+        // Режим проверки использует MOVE с обратной связью GET_ANGLE, обычный — dead reckoning.
         final long moveStart = System.currentTimeMillis();
-        // ВАЖНО: driveTo блокирующий и вызывает callback ВНУТРИ себя. Если вызвать его
-        // прямо здесь, основной поток войдёт в wait() уже ПОСЛЕ notifyAll() — уведомление
-        // потеряется, и ждём полный таймаут впустую (наблюдали 39119 мс на первый кадр:
-        // 30 с driveTo + 5 с ожидания). Поэтому запускаем в отдельном потоке.
         Thread mover = new Thread(new Runnable() {
             @Override
             public void run() {
-                gimbal.driveTo(shot.pan, shot.tilt, 20_000L, camera, new Gimbal.Callback() {
+                Gimbal.Callback done = new Gimbal.Callback() {
                     @Override
                     public void onDone(boolean value) {
-                        reached[0] = value;
                         synchronized (lock) {
+                            reached[0] = value;
+                            completed[0] = true;
                             lock.notifyAll();
                         }
                     }
-                });
+                };
+                if (BuildConfig.ANGLE_FEEDBACK) {
+                    gimbal.driveToMeasured(shot.pan, shot.tilt, 20_000L, camera, done);
+                } else {
+                    gimbal.driveTo(shot.pan, shot.tilt, 20_000L, camera, done);
+                }
             }
         }, "pano-move");
-        mover.start();
         synchronized (lock) {
+            mover.start();
             try {
-                lock.wait(25_000L);
+                long waitUntil = System.currentTimeMillis() + 25_000L;
+                while (!completed[0]) {
+                    long remaining = waitUntil - System.currentTimeMillis();
+                    if (remaining <= 0L) {
+                        break;
+                    }
+                    lock.wait(remaining);
+                }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
@@ -415,13 +442,12 @@ public final class PanoShooter {
         if (reached[0]) {
             log("Гимбал достиг точки " + shot.label() + " за " + moveMs + " мс");
         } else {
-            log("Гимбал НЕ достиг точки " + shot.label() + " за " + moveMs + " мс: фото всё равно");
+            log("Гимбал НЕ достиг точки " + shot.label() + " за " + moveMs + " мс");
         }
-        // Гимбал должен быть неподвижен в момент съёмки. Эта пауза НЕ замедляет
-        // панораму: движение с успокоением (1.3 + 0.35 с) целиком укладывается внутрь
-        // окна записи (4-5 с), которое всё равно приходится ждать. Сокращать её
-        // бессмысленно, а смаз от недожатого гимбала — реален.
+        // Гимбал должен быть неподвижен в момент съёмки; контролируемый режим
+        // дополнительно требует, чтобы GET_ANGLE подтвердил допуск перед кадром.
         sleep(350L);
+        return reached[0];
     }
 
     private boolean shoot(final PanoPlan.Shot shot) {

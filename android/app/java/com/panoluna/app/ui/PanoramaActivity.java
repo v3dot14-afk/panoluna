@@ -266,6 +266,11 @@ public final class PanoramaActivity extends Activity {
                 log("Вектор гимбала: pan " + panPercent + " tilt " + tiltPercent
                         + " (расчёт " + panDegPerSec + "/" + tiltDegPerSec + " °/с)");
             }
+
+            @Override
+            public void onGimbalAngle(final String message) {
+                log(message);
+            }
         });
 
         // Прямой эфир по TCP-потоку: декодируем MEDIA-фреймы на SurfaceView (резервный вариант для

@@ -3,12 +3,12 @@ package com.panoluna.app.camera;
 import com.panoluna.app.data.Settings;
 
 /**
- * Управление гимбалом Luna Ultra вектором скорости и оценка его позиции.
+ * Управление гимбалом Luna Ultra вектором скорости и, в экспериментальном режиме,
+ * обратной связью по фактическому углу, читаемому через GET_ANGLE.
  *
- * Камера не предоставляет подтверждённые координаты pan/tilt. Поэтому класс оценивает
- * положение интегрированием отправленных скоростей по времени (dead reckoning), с поправкой
- * на измеренную скорость. {@link #driveTo} достигает расчётной точки, а не считывает
- * физическое положение с датчика.
+ * Обычный {@link #driveTo} оценивает координаты интегрированием скоростей (dead reckoning).
+ * {@link #driveToMeasured} использует тот же проверенный вектор MOVE, но корректирует его
+ * по фактическим yaw/pitch с камеры и не считает точку достигнутой без показаний датчика.
  *
  * Вектор сохраняется до команды остановки; после неудачной отправки позиция не интегрируется.
  * Команды движения выполняются планировщиком панорамы, отдельного джойстика в интерфейсе нет.
@@ -215,6 +215,136 @@ public final class Gimbal {
     }
 
     /**
+     * Замкнутое управление: повторяет MOVE и на каждом шаге корректирует вектор по
+     * фактическим yaw/pitch из GET_ANGLE. Недостижимая или неподвижная цель завершается
+     * ошибкой; вызывающий код в этом режиме не должен снимать кадр по расчётной позиции.
+     */
+    public void driveToMeasured(float targetPan, float targetTilt, long timeoutMs,
+                                CameraClient client, Callback callback) {
+        final float toleranceDeg = 1.25f;
+        final long requestTimeoutMs = Math.min(1800L,
+                Math.max(600L, settings.getRequestTimeoutMs()));
+        final long deadline = System.currentTimeMillis() + Math.max(500L, timeoutMs);
+        long panProgressAt = System.currentTimeMillis();
+        long tiltProgressAt = panProgressAt;
+        float previousPanError = Float.POSITIVE_INFINITY;
+        float previousTiltError = Float.POSITIVE_INFINITY;
+        float actualYaw = Float.NaN;
+        float actualPitch = Float.NaN;
+        int grf = -1;
+        int stablePolls = 0;
+        boolean stopSent = false;
+        boolean firstVectorLogged = false;
+        boolean reached = false;
+        String failure = "таймаут движения";
+
+        try {
+            while (System.currentTimeMillis() < deadline) {
+                CameraClient.GimbalAngle angle = client.fetchGimbalAngleBlocking(requestTimeoutMs);
+                if (angle.yaw == null || angle.pitch == null || angle.grf == null
+                        || Float.isNaN(angle.yaw) || Float.isInfinite(angle.yaw)
+                        || Float.isNaN(angle.pitch) || Float.isInfinite(angle.pitch)) {
+                    failure = "GET_ANGLE вернул неполные/некорректные координаты";
+                    break;
+                }
+                actualYaw = angle.yaw;
+                actualPitch = angle.pitch;
+                grf = angle.grf;
+                resetPosition(actualYaw, actualPitch);
+
+                float panError = normalize(targetPan - actualYaw);
+                float tiltError = targetTilt - actualPitch;
+                float absPanError = Math.abs(panError);
+                float absTiltError = Math.abs(tiltError);
+                long now = System.currentTimeMillis();
+
+                if (absPanError <= toleranceDeg && absTiltError <= toleranceDeg) {
+                    if (!stopSent) {
+                        client.gimbalStop();
+                        stopSent = true;
+                    }
+                    if (grf == 0) {
+                        stablePolls++;
+                        if (stablePolls >= 2) {
+                            reached = true;
+                            failure = "";
+                            break;
+                        }
+                    } else {
+                        stablePolls = 0;
+                    }
+                    Thread.sleep(80L);
+                    continue;
+                }
+                stablePolls = 0;
+                stopSent = false;
+
+                if (absPanError < previousPanError - 0.35f) {
+                    previousPanError = absPanError;
+                    panProgressAt = now;
+                } else if (absPanError < previousPanError) {
+                    previousPanError = absPanError;
+                }
+                if (absTiltError < previousTiltError - 0.35f) {
+                    previousTiltError = absTiltError;
+                    tiltProgressAt = now;
+                } else if (absTiltError < previousTiltError) {
+                    previousTiltError = absTiltError;
+                }
+                if (absPanError > toleranceDeg && now - panProgressAt > 1800L) {
+                    failure = "pan не меняется; цель может быть недостижима";
+                    break;
+                }
+                if (absTiltError > toleranceDeg && now - tiltProgressAt > 1800L) {
+                    failure = "tilt не меняется; цель может быть недостижима";
+                    break;
+                }
+
+                float panCommand = clamp(panError / 25f, -FASTEST_SPEED, FASTEST_SPEED);
+                float tiltCommand = clamp(tiltError / 25f, -FASTEST_SPEED, FASTEST_SPEED);
+                if (Math.abs(panCommand) < 0.08f && absPanError > toleranceDeg) {
+                    panCommand = panError > 0f ? 0.08f : -0.08f;
+                }
+                if (Math.abs(tiltCommand) < 0.08f && absTiltError > toleranceDeg) {
+                    tiltCommand = tiltError > 0f ? 0.08f : -0.08f;
+                }
+                if (!client.gimbalVelocity(panCommand, tiltCommand)) {
+                    failure = "не удалось отправить MOVE";
+                    break;
+                }
+                if (!firstVectorLogged) {
+                    logSend(panCommand, tiltCommand);
+                    firstVectorLogged = true;
+                }
+                Thread.sleep(70L);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            failure = "управление прервано";
+        } catch (Exception e) {
+            String message = e.getMessage();
+            failure = "ошибка GET_ANGLE: " + (message == null ? e.getClass().getSimpleName() : message);
+        } finally {
+            client.gimbalStop();
+            if (!Float.isNaN(actualYaw) && !Float.isNaN(actualPitch)) {
+                resetPosition(actualYaw, actualPitch);
+            }
+        }
+
+        if (listener != null) {
+            listener.onGimbalAngle("GET_ANGLE цель pan " + round(targetPan) + " tilt "
+                    + round(targetTilt) + "; факт yaw " + round(actualYaw) + " pitch "
+                    + round(actualPitch) + " grf=" + grf
+                    + (reached ? " — достигнута" : " — НЕ достигнута: " + failure));
+        }
+        callback.onDone(reached);
+    }
+
+    private static String round(float value) {
+        return Float.isNaN(value) ? "--" : String.format(java.util.Locale.US, "%.2f°", value);
+    }
+
+    /**
      * Сообщает в отладочный канал первый вектор движения: если камера не двигается,
      * по нему видно, дошли ли команды до гимбала и с какими значениями.
      */
@@ -229,6 +359,8 @@ public final class Gimbal {
     /** Слушатель отладочных событий гимбала (для экранного лога). */
     public interface LogListener {
         void onGimbalCommand(int panPercent, int tiltPercent, int panDegPerSec, int tiltDegPerSec);
+
+        void onGimbalAngle(String message);
     }
 
     private LogListener listener;

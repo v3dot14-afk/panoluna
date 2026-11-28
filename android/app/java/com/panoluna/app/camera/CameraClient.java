@@ -126,18 +126,29 @@ public final class CameraClient {
                 settings.getRequestTimeoutMs(), new ValueReader<GimbalAngle>() {
                     @Override
                     public GimbalAngle read(Ucd2.Frame frame) {
-                        Messages.GimbalAngleResponse response =
-                                Messages.gimbalAngleResponse(frame.payload);
-                        GimbalAngle angle = new GimbalAngle();
-                        angle.responseCode = frame.code;
-                        angle.grf = response.grf;
-                        angle.roll = response.roll;
-                        angle.pitch = response.pitch;
-                        angle.yaw = response.yaw;
-                        angle.rawHex = response.rawHex;
-                        return angle;
+                        return parseGimbalAngle(frame);
                     }
                 }, callback);
+    }
+
+    /** Синхронно читает угол для замкнутого управления из рабочего потока гимбала. */
+    public GimbalAngle fetchGimbalAngleBlocking(long timeoutMs) throws Exception {
+        Ucd2.Frame frame = connection.request(ProtoCodes.GIMBAL_CONTROL,
+                Messages.gimbalGetAngle(), timeoutMs).get(timeoutMs + 500L,
+                java.util.concurrent.TimeUnit.MILLISECONDS);
+        return parseGimbalAngle(frame);
+    }
+
+    private static GimbalAngle parseGimbalAngle(Ucd2.Frame frame) {
+        Messages.GimbalAngleResponse response = Messages.gimbalAngleResponse(frame.payload);
+        GimbalAngle angle = new GimbalAngle();
+        angle.responseCode = frame.code;
+        angle.grf = response.grf;
+        angle.roll = response.roll;
+        angle.pitch = response.pitch;
+        angle.yaw = response.yaw;
+        angle.rawHex = response.rawHex;
+        return angle;
     }
 
     public void fetchCameraInfo(final Callback<CameraInfo> callback) {
