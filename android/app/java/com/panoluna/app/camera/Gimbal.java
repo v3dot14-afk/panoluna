@@ -225,10 +225,10 @@ public final class Gimbal {
         final long requestTimeoutMs = Math.min(1800L,
                 Math.max(600L, settings.getRequestTimeoutMs()));
         final long deadline = System.currentTimeMillis() + Math.max(500L, timeoutMs);
-        long panProgressAt = System.currentTimeMillis();
-        long tiltProgressAt = panProgressAt;
-        float previousPanError = Float.POSITIVE_INFINITY;
-        float previousTiltError = Float.POSITIVE_INFINITY;
+        long panMotionAt = System.currentTimeMillis();
+        long tiltMotionAt = panMotionAt;
+        float previousYaw = Float.NaN;
+        float previousPitch = Float.NaN;
         float actualYaw = Float.NaN;
         float actualPitch = Float.NaN;
         int grf = -1;
@@ -279,23 +279,21 @@ public final class Gimbal {
                 stablePolls = 0;
                 stopSent = false;
 
-                if (absPanError < previousPanError - 0.35f) {
-                    previousPanError = absPanError;
-                    panProgressAt = now;
-                } else if (absPanError < previousPanError) {
-                    previousPanError = absPanError;
+                if (!Float.isNaN(previousYaw)
+                        && Math.abs(normalize(actualYaw - previousYaw)) > 0.25f) {
+                    panMotionAt = now;
                 }
-                if (absTiltError < previousTiltError - 0.35f) {
-                    previousTiltError = absTiltError;
-                    tiltProgressAt = now;
-                } else if (absTiltError < previousTiltError) {
-                    previousTiltError = absTiltError;
+                if (!Float.isNaN(previousPitch)
+                        && Math.abs(actualPitch - previousPitch) > 0.25f) {
+                    tiltMotionAt = now;
                 }
-                if (absPanError > toleranceDeg && now - panProgressAt > 1800L) {
+                previousYaw = actualYaw;
+                previousPitch = actualPitch;
+                if (absPanError > toleranceDeg && now - panMotionAt > 1800L) {
                     failure = "pan не меняется; цель может быть недостижима";
                     break;
                 }
-                if (absTiltError > toleranceDeg && now - tiltProgressAt > 1800L) {
+                if (absTiltError > toleranceDeg && now - tiltMotionAt > 1800L) {
                     failure = "tilt не меняется; цель может быть недостижима";
                     break;
                 }
