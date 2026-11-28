@@ -6,7 +6,7 @@ import java.io.FileOutputStream;
 /**
  * Создаёт шаблоны внешней обработки тем же кодом, что используется приложением.
  * Файлы в templates/ и dist/ совпадают с теми, которые приложение экспортирует на телефон.
- * При каждой сборке формируется только один набор: панорама из 24 кадров.
+ * При каждой сборке формируется только один набор: панорама из 26 кадров.
  */
 public final class ExportTemplates {
 
@@ -19,10 +19,10 @@ public final class ExportTemplates {
         pano2vr.mkdirs();
         dist.mkdirs();
 
-        // Только панорама из 24 кадров.
-        PanoPlan plan = PanoPlan.shot24();
+        // Основной план: 26 кадров, два добавочных в средних рядах у края стыка.
+        PanoPlan plan = PanoPlan.shot26();
 
-        String job = "PanoLuna_24shots";
+        String job = "PanoLuna_26shots";
         write(new File(ptgui, job + ".pts"), plan.toPtGuiTemplate(job));
         write(new File(ptgui, job + ".papywizard.xml"), plan.toPapywizardXml());
         write(new File(pano2vr, job + ".p2vr"),
@@ -44,19 +44,19 @@ public final class ExportTemplates {
         StringBuilder sb = new StringBuilder();
         sb.append("PanoLuna - работа из ").append(plan.size()).append(" снимков\n");
         sb.append("Камера: Insta360 Luna Ultra, объектив 1x\n");
-        sb.append("Сетка: ").append(plan.getRows()).append(" строк x ")
-                .append(plan.getColumns()).append(" столбцов\n");
+        sb.append("Базовая сетка: ").append(plan.getRows()).append(" строк x ")
+                .append(plan.getColumns()).append(" столбцов + 2 кадра перекрытия у стыка\n");
         sb.append("Перекрытие: ").append(plan.getOverlapPercent()).append("%\n");
         sb.append("Наклон: ").append(plan.getTiltBottom()).append(" .. ")
                 .append(plan.getTiltTop()).append(" градусов\n\n");
-        sb.append("1) PTGui: откройте проект PanoLuna_24shots.pts\n");
+        sb.append("1) PTGui: откройте проект PanoLuna_26shots.pts\n");
         sb.append("   и перетащите ").append(plan.size())
                 .append(" фотографии: углы pan/pitch уже заданы по индексу.\n");
         sb.append("   Выходной файл: равнопромежуточная панорама 27654x13827 (2:1).\n\n");
         sb.append("2) Pano2VR: два способа.\n");
-        sb.append("   a) проект PanoLuna_24shots.p2vr, указывающий на равнопромежуточную панораму\n");
-        sb.append("      после сборки в PTGui (переименуйте её в PanoLuna_24shots_equirectangular.jpg).\n");
-        sb.append("   b) Pro > File > Import Papywizard, с PanoLuna_24shots.papywizard.xml.\n");
+        sb.append("   a) проект PanoLuna_26shots.p2vr, указывающий на равнопромежуточную панораму\n");
+        sb.append("      после сборки в PTGui (переименуйте её в PanoLuna_26shots_equirectangular.jpg).\n");
+        sb.append("   b) Pro > File > Import Papywizard, с PanoLuna_26shots.papywizard.xml.\n");
         return sb.toString();
     }
 

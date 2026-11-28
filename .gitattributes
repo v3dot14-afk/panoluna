@@ -7,3 +7,6 @@
 /android/tools/debug.keystore export-ignore
 /release/*.apk export-ignore
 /release/*.apk.idsig export-ignore
+
+# PTGui projects intentionally use CRLF line endings.
+*.pts whitespace=cr-at-eol

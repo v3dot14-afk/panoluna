@@ -1,13 +1,16 @@
 package com.panoluna.app.camera;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 
 /**
  * План  съёмки сферической панорамы.
  *
- * По умолчанию — сетка Panoshooter: 4 ряда x 6 столбцов = 24 кадра, объектив 1x
- * Luna Ultra (измеренный горизонтальный угол 77,7°, вертикальный ~62,3° в формате 4:3).
+ * По умолчанию — сетка Panoshooter: 4 ряда по 6 кадров и два дополнительных кадра
+ * у края стыка средних рядов = 26 кадров. Объектив 1x Luna Ultra (измеренный
+ * горизонтальный угол 77,7°, вертикальный ~62,3° в формате 4:3).
  *
  * Ряды идут снизу вверх, направление движения чередуется (серпентина), поэтому гимбал
  * никогда не разворачивается на 360°: переход от кадра к кадру — всегда шаг, а не полный круг.
@@ -47,7 +50,7 @@ public final class PanoPlan {
         }
 
         public String label() {
-            return "R" + (row + 1) + " C" + (column + 1);
+            return "R" + (row + 1) + (column < 0 ? " C-extra" : " C" + (column + 1));
         }
     }
 
@@ -70,7 +73,7 @@ public final class PanoPlan {
     }
 
     /**
-     * План из 24 кадров: 4 ряда x 6 столбцов, полное покрытие сферы.
+     * Базовый план из 24 кадров: 4 ряда x 6 столбцов, полное покрытие сферы.
      *
      * Почему 24, а не 19 как во встроенном режиме камеры. Структура «3 ряда + зенит»
      * (18 + 1 = 19) верна по идее, но при вертикальном FOV 62.3° три ряда дают шаг
@@ -87,6 +90,37 @@ public final class PanoPlan {
     public static PanoPlan shot24() {
         float tiltSpan = 180f - MEASURED_VFOV_DEG;
         return new PanoPlan(4, 6, -tiltSpan / 2f, tiltSpan / 2f);
+    }
+
+    /**
+     * План из 26 кадров: базовая сетка 4x6 плюс кадр в каждом из двух средних рядов.
+     *
+     * Дополнительные точки расположены посередине между двумя крайними pan-точками
+     * у стороны PAN_MIN_DEG. Во втором ряду кадр вставлен перед крайним положением,
+     * в третьем — сразу после него. Так увеличивается перекрытие именно у перехода
+     * R2 -> R3, не меняя точки остальных рядов и сохраняя проход змейкой.
+     */
+    public static PanoPlan shot26() {
+        PanoPlan base = shot24();
+        List<Shot> regularShots = new ArrayList<Shot>(base.shots);
+        base.shots.clear();
+
+        float innerPan = PAN_MIN_DEG
+                + (PAN_MAX_DEG - PAN_MIN_DEG) / (base.columns - 1);
+        float extraPan = (PAN_MIN_DEG + innerPan) / 2f;
+        for (int row = 0; row < base.rows; row++) {
+            for (Shot shot : regularShots) {
+                if (shot.row != row) {
+                    continue;
+                }
+                base.shots.add(new Shot(base.shots.size(), shot.row, shot.column,
+                        shot.pan, shot.tilt));
+                if ((row == 1 && shot.column == 1) || (row == 2 && shot.column == 0)) {
+                    base.shots.add(new Shot(base.shots.size(), row, -1, extraPan, shot.tilt));
+                }
+            }
+        }
+        return base;
     }
 
     /**
@@ -219,12 +253,12 @@ public final class PanoPlan {
         sb.append("#-encoding utf8\r\n");
         sb.append("#-fileversion 49\r\n");
         sb.append("#-pathseparator \\\r\n");
-        sb.append("# PanoLuna - Insta360 Luna Ultra, 24 кадра, оптика 1x 4:3\r\n");
+        sb.append("# PanoLuna - Insta360 Luna Ultra, 26 кадров, оптика 1x 4:3\r\n");
         sb.append("# Измеренный горизонтальный угол: ").append(MEASURED_HFOV_DEG).append(" градусов\r\n");
         sb.append("#-vfov 180\r\n");
         sb.append("#-resolution 300\r\n");
         sb.append("#-fixaspect 1\r\n");
-        sb.append("#-outputfile \r\n");
+        sb.append("#-outputfile\r\n");
         sb.append("#-ccdcrop 1\r\n");
         sb.append("#-hasbeenoptimized 0\r\n");
         sb.append("#-hvcpmode 1\r\n");
@@ -296,7 +330,7 @@ public final class PanoPlan {
         sb.append("#-vedutismo_compression_x 1\r\n");
         sb.append("#-stereographic_compression 1\r\n");
         sb.append("\r\n# Panorama settings:\r\n");
-        sb.append("# Выход сферический 2:1. 27654x13827 — максимум, измеренный для 24 кадров 1x.\r\n");
+        sb.append("# Выход сферический 2:1. 27654x13827 — разрешение вывода для плана 26 кадров 1x.\r\n");
         sb.append("# PTGui ограничивает JPEG 25000 px на сторону: если 'Create Panorama' отклоняет,\r\n");
         sb.append("# убавьте до 24000x12000 или смените формат на TIFF. В случае необходимости,\r\n");
         sb.append("# 'Set optimum size' пересчитывает точную размерность из этого проекта.\r\n");
@@ -315,32 +349,36 @@ public final class PanoPlan {
                     .append(" v").append(MEASURED_HFOV_DEG)
                     .append(" a0 b0 c0 d0 e0 g0 t0\r\n");
         }
-        // Контрольные точки ставятся ПАРАМИ между соседними кадрами по сетке.
-        // Без них PTGui не находит соответствия сам на однородных сценах (небо, стены),
-        // и «Create panorama» отказывается строить. Пары дают оптимизатору опору,
-        // дальше PTGui дополняет их автопоиском.
-        //
-        // Точки берутся в центре перекрытия: по горизонтали между соседними столбцами,
-        // по вертикали — по строкам. Нормализованные координаты PTGui: x/ширина.
+        // Контрольные точки ставятся парами между соседними кадрами. Это важно и для
+        // двух добавочных точек, которые не входят в прямоугольную сетку 4x6.
         sb.append("\r\n# Control points:\r\n");
-        List<Shot> ordered = shots;
-        int rows = this.rows;
-        int columns = this.columns;
-        for (int i = 0; i < ordered.size(); i++) {
-            Shot a = ordered.get(i);
-            int row = a.row;
-            int col = a.column;
-            // Сосед справа по строке (для нечётных строк — в порядке змейки).
-            if (col + 1 < columns) {
-                Shot b = findShot(row, col + 1);
-                if (b != null) {
-                    appendHorizontalPair(sb, a, b);
+        for (int row = 0; row < this.rows; row++) {
+            List<Shot> rowShots = new ArrayList<Shot>();
+            for (Shot shot : shots) {
+                if (shot.row == row) {
+                    rowShots.add(shot);
                 }
             }
-            // Сосед сверху: там перекрытие по вертикали (37%).
-            Shot up = findShot(row + 1, col);
-            if (up != null) {
-                appendVerticalPair(sb, a, up);
+            Collections.sort(rowShots, new Comparator<Shot>() {
+                @Override
+                public int compare(Shot a, Shot b) {
+                    return Float.compare(a.pan, b.pan);
+                }
+            });
+            for (int i = 0; i + 1 < rowShots.size(); i++) {
+                appendHorizontalPair(sb, rowShots.get(i), rowShots.get(i + 1));
+            }
+        }
+        for (int row = 0; row + 1 < this.rows; row++) {
+            for (Shot lower : shots) {
+                if (lower.row != row) {
+                    continue;
+                }
+                for (Shot upper : shots) {
+                    if (upper.row == row + 1 && Math.abs(lower.pan - upper.pan) < 0.01f) {
+                        appendVerticalPair(sb, lower, upper);
+                    }
+                }
             }
         }
         sb.append("\r\n# optimizer:\r\n");
@@ -427,7 +465,7 @@ public final class PanoPlan {
         sb.append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
         sb.append("<!-- Pano2VR project file - PanoLuna, Insta360 Luna Ultra -->\n");
         sb.append("<!--\n");
-        sb.append("  Workflow: 24 кадра -> PTGui (PanoLuna_24.pts) -> equirectangular 2:1\n");
+        sb.append("  Workflow: 26 кадров -> PTGui (PanoLuna_26.pts) -> equirectangular 2:1\n");
         sb.append("  Этот проект уже нацелен на equirectangular: открыть в pano2vr и\n");
         sb.append("  использовать 'Crea tutto'. Для выравнивания отдельных фото использовать\n");
         sb.append("  Papywizard XML (File > Import Papywizard в pano2vr Pro).\n");
@@ -447,7 +485,7 @@ public final class PanoPlan {
         sb.append("    </viewingparameter>\n");
         sb.append("    <userdata>\n");
         sb.append("      <title>PanoLuna ").append(xml(name)).append("</title>\n");
-        sb.append("      <description>24 кадра Insta360 Luna Ultra, выровненные в PTGui</description>\n");
+        sb.append("      <description>26 кадров Insta360 Luna Ultra, выровненные в PTGui</description>\n");
         sb.append("    </userdata>\n");
         sb.append("    <hotspots/>\n");
         sb.append("    <output>\n");

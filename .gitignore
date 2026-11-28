@@ -3,6 +3,12 @@ android/out/
 android/__pycache__/
 __pycache__/
 
+# Local/generated build outputs and fetched build toolchain
+/dist/
+/android/tools/aapt2
+/android/tools/android.jar
+/android/tools/*.jar
+
 # Local signing material that is not the debug keystore shipped in android/tools
 *.keystore
 !.keystore

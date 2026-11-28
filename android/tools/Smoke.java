@@ -78,11 +78,11 @@ public final class Smoke {
         check(ProtoCodes.SET_ACCESS_CAMERA_FILE_STATE == 118,
                 "код SET_ACCESS_CAMERA_FILE_STATE = 118");
 
-        // 7. План из 24 кадров: 24 точки, 4 уровня наклона, pan в пределах хода гимбала
+        // 7. План из 26 кадров: базовые 4x6 плюс по одной точке в рядах 2 и 3 у стыка
         // (−57…+235°), а не по кругу 0…360°: гимбал физически не совершает поворот на 235°
         // и прежний план упирался в ограничитель уже на четвёртом кадре.
-        PanoPlan plan = PanoPlan.shot24();
-        check(plan.size() == 24, "24 кадра");
+        PanoPlan plan = PanoPlan.shot26();
+        check(plan.size() == 26, "26 кадров");
         check(plan.getRows() == 4 && plan.getColumns() == 6, "4x6");
         check(Math.abs(plan.getPanStep() - 58.4f) < 0.01f,
                 "pan step соответствует полному физическому ходу 58.4°");
@@ -100,6 +100,12 @@ public final class Smoke {
         PanoPlan.Shot row2first = plan.shots().get(6);
         check(Math.abs(row2first.pan - PanoPlan.PAN_MAX_DEG) < 0.001f,
                 "змейка строка 2 pan=" + PanoPlan.PAN_MAX_DEG);
+        check(plan.shots().get(11).row == 1 && plan.shots().get(11).column == -1
+                        && Math.abs(plan.shots().get(11).pan - (-27.8f)) < 0.1f,
+                "дополнительный кадр R2 у края стыка");
+        check(plan.shots().get(14).row == 2 && plan.shots().get(14).column == -1
+                        && Math.abs(plan.shots().get(14).pan - (-27.8f)) < 0.1f,
+                "дополнительный кадр R3 у края стыка");
         // Все точки плана должны находиться в пределах физического хода гимбала.
         boolean allInside = true;
         for (PanoPlan.Shot s2 : plan.shots()) {
@@ -112,9 +118,9 @@ public final class Smoke {
         check((PanoPlan.PAN_MAX_DEG - PanoPlan.PAN_MIN_DEG) + 77.7f >= 360f,
                 "охват хода + FOV покрывает 360°");
 
-        // 8. PTGui: ровно 24 строки o (по одной на кадр), без фиктивных изображений, строка p с пропорцией 2:1,
+        // 8. PTGui: ровно 26 строк o (по одной на кадр), без фиктивных изображений, строка p с пропорцией 2:1,
         // контрольные точки между соседними кадрами, yaw в диапазоне 0…360°.
-        String pts = plan.toPtGuiTemplate("PanoLuna_24shots");
+        String pts = plan.toPtGuiTemplate("PanoLuna_26shots");
         int oLines = 0;
         int cpLines = 0;
         boolean yawInRange = true;
@@ -136,7 +142,7 @@ public final class Smoke {
                 cpLines++;
             }
         }
-        check(oLines == 24, "24 строки o (по одной на кадр), найдено " + oLines);
+        check(oLines == 26, "26 строк o (по одной на кадр), найдено " + oLines);
         check(!pts.contains("dummy"), "без dummy-изображения");
         check(cpLines > 0, "контрольные точки присутствуют: " + cpLines);
         check(yawInRange, "yaw в пределах 0..360");
@@ -144,11 +150,11 @@ public final class Smoke {
         check(pts.contains("#-fileversion 49"), "fileversion 49");
         check(pts.contains("v77.7"), "hfov измеренный 77.7");
 
-        // 9. Papywizard: 24 изображения.
+        // 9. Papywizard: 26 изображений.
         String papy = plan.toPapywizardXml();
         int picts = 0;
         for (String line : papy.split("\n")) if (line.contains("<pict ")) picts++;
-        check(picts == 24, "24 pict");
+        check(picts == 26, "26 pict");
 
         // 10. Pano2VR: XML корректен по крайней мере на уровне тегов.
         String p2vr = plan.toPano2vrProject("x.jpg");
