@@ -126,6 +126,8 @@ public final class PanoShooter {
                     + PanoPlan.LOWER_ROW_TILT_TOLERANCE_DEG + "° + запас измерения ±"
                     + PanoPlan.LOWER_ROW_TILT_MEASUREMENT_MARGIN_DEG
                     + "°; прочие точки ±1,25°");
+        } else {
+            log("GET_ANGLE отключён: положение оценивается по времени MOVE; возможны кадры с ошибкой угла");
         }
         worker.execute(new Runnable() {
             @Override
@@ -298,7 +300,7 @@ public final class PanoShooter {
             // ОДНОВРЕМЕННО с записью предыдущего кадра.
             if (!positioned) {
                 boolean reached = moveTo(shot);
-                if ((BuildConfig.ANGLE_FEEDBACK || shot.zenith) && !reached) {
+                if (BuildConfig.ANGLE_FEEDBACK && !reached) {
                     setState(State.ERROR);
                     publishError("Кадр " + (cursor + 1) + " не снят: фактический угол "
                             + "не достиг точки " + shot.label());
@@ -340,7 +342,7 @@ public final class PanoShooter {
             if (cursor < shots.size() && !stopRequested.get() && !pauseRequested.get()) {
                 PanoPlan.Shot next = shots.get(cursor);
                 positioned = moveTo(next);
-                if ((BuildConfig.ANGLE_FEEDBACK || next.zenith) && !positioned) {
+                if (BuildConfig.ANGLE_FEEDBACK && !positioned) {
                     if (!writeWaitedBeforeMove) {
                         awaitWrite(false);
                     }
@@ -402,12 +404,9 @@ public final class PanoShooter {
         log("Точка " + shot.label() + "  pan " + Math.round(shot.pan) + "  tilt "
                 + Math.round(shot.tilt));
         if (shot.zenith && !BuildConfig.ANGLE_FEEDBACK) {
-            log("Зенит не подтверждён: для этой точки обязательна проверка GET_ANGLE;"
-                    + " движение/съёмка без угловой обратной связи запрещены");
-            return false;
-        }
-        if (shot.zenith) {
-            log("Проверяю фактический угол зенита через GET_ANGLE; при недостижимости кадр не снимается");
+            log("Зенит: движение по расчётной позиции, фактический угол не проверяется");
+        } else if (shot.zenith) {
+            log("Проверяю фактический угол зенита через GET_ANGLE");
         }
         final Object lock = new Object();
         final boolean[] reached = new boolean[1];
