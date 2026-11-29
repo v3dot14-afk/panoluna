@@ -155,6 +155,8 @@ public final class Smoke {
         check(sameFirst26, "первые 26 точек и порядок не изменены");
         check(Math.abs(zenith.pan - 59.8f) < 0.1f && Math.abs(zenith.tilt - 90f) < 0.001f,
                 "зенитный кадр: центральный pan и pitch +90°");
+        check(Math.abs(PanoPlan.LOWER_ROW_TILT_EFFECTIVE_TOLERANCE_DEG - 3.25f) < 0.001f,
+                "допуск нижнего ряда 3° с запасом измерения 0,25°");
 
         System.out.println(failures == 0 ? "ВСЁ OK" : failures + " ОШИБОК");
         if (failures != 0) System.exit(1);

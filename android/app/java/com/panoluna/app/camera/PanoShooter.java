@@ -122,7 +122,10 @@ public final class PanoShooter {
         setState(State.RUNNING);
         log("Панорама из " + plan.size() + " кадров");
         if (BuildConfig.ANGLE_FEEDBACK) {
-            log("Эксперимент: MOVE + GET_ANGLE; допуск наклона нижнего ряда ±3°, прочих точек ±1,25°");
+            log("Эксперимент: MOVE + GET_ANGLE; нижний ряд ±"
+                    + PanoPlan.LOWER_ROW_TILT_TOLERANCE_DEG + "° + запас измерения ±"
+                    + PanoPlan.LOWER_ROW_TILT_MEASUREMENT_MARGIN_DEG
+                    + "°; прочие точки ±1,25°");
         }
         worker.execute(new Runnable() {
             @Override
@@ -428,7 +431,8 @@ public final class PanoShooter {
                     }
                 };
                 if (BuildConfig.ANGLE_FEEDBACK) {
-                    float tiltTolerance = shot.row == 0 ? 3f : 1.25f;
+                    float tiltTolerance = shot.row == 0
+                            ? PanoPlan.LOWER_ROW_TILT_TOLERANCE_DEG : 1.25f;
                     gimbal.driveToMeasured(shot.pan, shot.tilt, tiltTolerance,
                             20_000L, camera, done);
                 } else {

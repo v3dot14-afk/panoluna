@@ -29,6 +29,12 @@ public final class PanoPlan {
     public static final float PAN_MIN_DEG = -57f;
     public static final float PAN_MAX_DEG = 235f;
 
+    /** Номинальный допуск у надира и небольшой запас на погрешность измерения GET_ANGLE. */
+    public static final float LOWER_ROW_TILT_TOLERANCE_DEG = 3f;
+    public static final float LOWER_ROW_TILT_MEASUREMENT_MARGIN_DEG = 0.25f;
+    public static final float LOWER_ROW_TILT_EFFECTIVE_TOLERANCE_DEG =
+            LOWER_ROW_TILT_TOLERANCE_DEG + LOWER_ROW_TILT_MEASUREMENT_MARGIN_DEG;
+
     /** Точка плана. Углы в градусах: pan (горизонт), tilt (наклон). */
     public static final class Shot {
         public final int index;

@@ -222,7 +222,8 @@ public final class Gimbal {
     public void driveToMeasured(float targetPan, float targetTilt, float tiltToleranceDeg,
                                 long timeoutMs, CameraClient client, Callback callback) {
         final float panToleranceDeg = 1.25f;
-        final float safeTiltToleranceDeg = clamp(tiltToleranceDeg, 1.25f, 3f);
+        final float safeTiltToleranceDeg = clamp(tiltToleranceDeg, 1.25f,
+                PanoPlan.LOWER_ROW_TILT_EFFECTIVE_TOLERANCE_DEG);
         final long requestTimeoutMs = Math.min(1800L,
                 Math.max(600L, settings.getRequestTimeoutMs()));
         final long deadline = System.currentTimeMillis() + Math.max(500L, timeoutMs);
