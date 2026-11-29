@@ -25,7 +25,7 @@ import com.panoluna.app.proto.Ucd2;
 
 /**
  * Главный экран: видоискатель с живой премотром, рычаг гимбала и команды
- * панорамы из 26 кадров — круглые, с единой пиктограммой, без надписей.
+ * панорамы из 27 кадров, включая зенитный кадр — круглые, с единой пиктограммой, без надписей.
  *
  * Все обработчики действий защищены: ни одно исключение во время команды
  * (гимбал, снимок) не должно ронять приложение.
@@ -683,7 +683,7 @@ public final class PanoramaActivity extends Activity {
                             if (!ok) {
                                 log("Предпросмотр не подтвердился кадром после повторных попыток; съёмка всё равно начнётся");
                             }
-                            app.shooter().start(PanoPlan.shot26());
+                            app.shooter().start(PanoPlan.shot27());
                         } catch (Throwable t) {
                             Toast.makeText(PanoramaActivity.this,
                                     getString(R.string.pano_start_failed) + ": " + t.getMessage(),

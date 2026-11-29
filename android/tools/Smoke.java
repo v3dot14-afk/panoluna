@@ -136,49 +136,25 @@ public final class Smoke {
         check((PanoPlan.PAN_MAX_DEG - PanoPlan.PAN_MIN_DEG) + 77.7f >= 360f,
                 "охват хода + FOV покрывает 360°");
 
-        // 8. PTGui: ровно 26 строк o (по одной на кадр), без фиктивных изображений, строка p с пропорцией 2:1,
-        // контрольные точки между соседними кадрами, yaw в диапазоне 0…360°.
-        String pts = plan.toPtGuiTemplate("PanoLuna_26shots");
-        int oLines = 0;
-        int cpLines = 0;
-        boolean yawInRange = true;
-        for (String line : pts.split("\r\n")) {
-            if (line.startsWith("o ")) {
-                oLines++;
-                int idx = line.indexOf(" y");
-                if (idx > 0) {
-                    int end = line.indexOf(' ', idx + 2);
-                    try {
-                        float yaw = Float.parseFloat(line.substring(idx + 2, end));
-                        if (yaw < -0.01f || yaw > 360.01f) {
-                            yawInRange = false;
-                        }
-                    } catch (Exception ignored) {
-                    }
-                }
-            } else if (line.startsWith("c ")) {
-                cpLines++;
+        // 8. План 27 кадров: прежние 26 точек плюс центральный кадр, направленный прямо вверх.
+        PanoPlan plan27 = PanoPlan.shot27();
+        check(plan27.size() == 27, "27 кадров с зенитной точкой");
+        PanoPlan.Shot zenith = plan27.shots().get(26);
+        check(zenith.index == 26 && zenith.zenith && zenith.row == 4,
+                "зенитный кадр последний в последовательности");
+        boolean sameFirst26 = true;
+        for (int i = 0; i < 26; i++) {
+            PanoPlan.Shot oldShot = plan.shots().get(i);
+            PanoPlan.Shot newShot = plan27.shots().get(i);
+            if (oldShot.row != newShot.row || oldShot.column != newShot.column
+                    || Math.abs(oldShot.pan - newShot.pan) > 0.001f
+                    || Math.abs(oldShot.tilt - newShot.tilt) > 0.001f) {
+                sameFirst26 = false;
             }
         }
-        check(oLines == 26, "26 строк o (по одной на кадр), найдено " + oLines);
-        check(!pts.contains("dummy"), "без dummy-изображения");
-        check(cpLines > 0, "контрольные точки присутствуют: " + cpLines);
-        check(yawInRange, "yaw в пределах 0..360");
-        check(pts.contains("p w27654 h13827 f2 v360"), "p-line 2:1");
-        check(pts.contains("#-fileversion 49"), "fileversion 49");
-        check(pts.contains("v77.7"), "hfov измеренный 77.7");
-
-        // 9. Papywizard: 26 изображений.
-        String papy = plan.toPapywizardXml();
-        int picts = 0;
-        for (String line : papy.split("\n")) if (line.contains("<pict ")) picts++;
-        check(picts == 26, "26 pict");
-
-        // 10. Pano2VR: XML корректен по крайней мере на уровне тегов.
-        String p2vr = plan.toPano2vrProject("x.jpg");
-        check(p2vr.startsWith("<?xml"), "p2vr xml");
-        check(p2vr.contains("<pano2vrconfig>"), "p2vr root");
-        check(p2vr.contains("<filename>x.jpg</filename>"), "p2vr input");
+        check(sameFirst26, "первые 26 точек и порядок не изменены");
+        check(Math.abs(zenith.pan - 59.8f) < 0.1f && Math.abs(zenith.tilt - 90f) < 0.001f,
+                "зенитный кадр: центральный pan и pitch +90°");
 
         System.out.println(failures == 0 ? "ВСЁ OK" : failures + " ОШИБОК");
         if (failures != 0) System.exit(1);

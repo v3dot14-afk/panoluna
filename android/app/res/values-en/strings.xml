@@ -87,11 +87,6 @@
     <string name="pano_start_failed">Start failed</string>
     <string name="pano_start">Start panorama</string>
     <string name="pano_download">Download photos to phone</string>
-    <string name="pano_export">Export PTGui template</string>
-    <string name="pano_export_ok">PTGui template saved to %1$s</string>
-    <string name="pano_export_csv">Export angle table (CSV)</string>
-    <string name="pano_export_job">Export full job (PTGui + Pano2VR + CSV)</string>
-    <string name="pano_export_job_ok">Job saved to %1$s</string>
     <string name="pano_plan_26">26 frames (4×6 + 2 overlap shots)</string>
     <string name="pano_plan_18">18 frames (3×6)</string>
     <string name="pano_plan_12">12 frames (3×4)</string>

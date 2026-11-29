@@ -87,11 +87,6 @@
     <string name="pano_start_failed">Старт не выполнен</string>
     <string name="pano_start">Начать панораму</string>
     <string name="pano_download">Скачать фото на телефон</string>
-    <string name="pano_export">Экспортировать шаблон PTGui</string>
-    <string name="pano_export_ok">Шаблон PTGui сохранён в %1$s</string>
-    <string name="pano_export_csv">Экспортировать таблицу углов (CSV)</string>
-    <string name="pano_export_job">Экспортировать полную работу (PTGui + Pano2VR + CSV)</string>
-    <string name="pano_export_job_ok">Работа сохранена в %1$s</string>
     <string name="pano_plan_26">26 кадров (4×6 + 2 кадра перекрытия)</string>
     <string name="pano_plan_18">18 кадров (3×6)</string>
     <string name="pano_plan_12">12 кадров (3×4)</string>

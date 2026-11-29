@@ -13,7 +13,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Съёмка панорамы из 26 кадров для сшивки на компьютере.
+ * Съёмка панорамы из 27 кадров, включая отдельный зенитный кадр, для сшивки на компьютере.
  *
  * По третьему пункту задания: панорама — это **24 отдельных полных кадра**, которые
  * позже сшиваются на компьютере (PTGui/papywizard/pano2vr). Приложение не делает
@@ -295,7 +295,7 @@ public final class PanoShooter {
             // ОДНОВРЕМЕННО с записью предыдущего кадра.
             if (!positioned) {
                 boolean reached = moveTo(shot);
-                if (BuildConfig.ANGLE_FEEDBACK && !reached) {
+                if ((BuildConfig.ANGLE_FEEDBACK || shot.zenith) && !reached) {
                     setState(State.ERROR);
                     publishError("Кадр " + (cursor + 1) + " не снят: фактический угол "
                             + "не достиг точки " + shot.label());
@@ -337,7 +337,7 @@ public final class PanoShooter {
             if (cursor < shots.size() && !stopRequested.get() && !pauseRequested.get()) {
                 PanoPlan.Shot next = shots.get(cursor);
                 positioned = moveTo(next);
-                if (BuildConfig.ANGLE_FEEDBACK && !positioned) {
+                if ((BuildConfig.ANGLE_FEEDBACK || next.zenith) && !positioned) {
                     if (!writeWaitedBeforeMove) {
                         awaitWrite(false);
                     }
@@ -398,6 +398,14 @@ public final class PanoShooter {
     private boolean moveTo(final PanoPlan.Shot shot) {
         log("Точка " + shot.label() + "  pan " + Math.round(shot.pan) + "  tilt "
                 + Math.round(shot.tilt));
+        if (shot.zenith && !BuildConfig.ANGLE_FEEDBACK) {
+            log("Зенит не подтверждён: для этой точки обязательна проверка GET_ANGLE;"
+                    + " движение/съёмка без угловой обратной связи запрещены");
+            return false;
+        }
+        if (shot.zenith) {
+            log("Проверяю фактический угол зенита через GET_ANGLE; при недостижимости кадр не снимается");
+        }
         final Object lock = new Object();
         final boolean[] reached = new boolean[1];
         final boolean[] completed = new boolean[1];
