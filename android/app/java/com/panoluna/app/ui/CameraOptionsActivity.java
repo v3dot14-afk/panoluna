@@ -91,24 +91,9 @@ public final class CameraOptionsActivity extends Activity {
     private float[] moveRangeTargets;
     private String moveRangeLegName;
 
-    private final Runnable moveRangeCommand = new Runnable() {
-        @Override public void run() {
-            if (!moveRangeRunning || !moveRangeDriving) return;
-            boolean sent = app.camera().gimbalVelocityRaw(
-                    moveRangePanDirection * MOVE_RANGE_SPEED_UNITS,
-                    moveRangePitchDirection * MOVE_RANGE_SPEED_UNITS);
-            if (!sent) {
-                abortMoveRangeTest("MOVE transport send failed");
-                return;
-            }
-            angleTestHandler.postDelayed(this, MOVE_RANGE_COMMAND_INTERVAL_MS);
-        }
-    };
-
     private static final long ANGLE_TEST_SETTLE_MS = 1800L;
     private static final double ANGLE_TEST_MAX_READBACK_ERROR_DEG = 2.0;
-    private static final int MOVE_RANGE_SPEED_UNITS = 2;
-    private static final long MOVE_RANGE_COMMAND_INTERVAL_MS = 50L;
+    private static final int MOVE_RANGE_SPEED_UNITS = 8;
     private static final long MOVE_RANGE_POLL_INTERVAL_MS = 200L;
     private static final long MOVE_RANGE_SETTLE_MS = 450L;
     private static final long MOVE_RANGE_LEG_TIMEOUT_MS = 240000L;
@@ -604,8 +589,6 @@ public final class CameraOptionsActivity extends Activity {
                 moveRangeTargetPan, moveRangeCurrentPitch, moveRangeTargetPitch,
                 moveRangePanDirection, moveRangePitchDirection));
         showStatus("MOVE-тест: " + moveRangeLegName);
-        angleTestHandler.removeCallbacks(moveRangeCommand);
-        angleTestHandler.post(moveRangeCommand);
         pollMoveRangeAngle();
     }
 
@@ -632,6 +615,10 @@ public final class CameraOptionsActivity extends Activity {
         app.camera().fetchGimbalAngle(new CameraClient.Callback<CameraClient.GimbalAngle>() {
             @Override public void onResult(CameraClient.GimbalAngle angle) {
                 if (!moveRangeRunning || !moveRangeDriving) return;
+                if (!app.isCameraConnected()) {
+                    abortMoveRangeTest("камера потеряла TCP-сессию во время теста");
+                    return;
+                }
                 if (angle == null || angle.responseCode != ProtoCodes.RESPONSE_OK
                         || angle.yaw == null || angle.pitch == null || angle.grf == null) {
                     appendLog("MOVE GET_ANGLE", "неполный ответ; прекращаю движение");
@@ -690,6 +677,12 @@ public final class CameraOptionsActivity extends Activity {
                     stopMoveRangeLegAndVerify();
                     return;
                 }
+                if (!app.camera().gimbalRangeVelocity(
+                        moveRangePanDirection * MOVE_RANGE_SPEED_UNITS,
+                        moveRangePitchDirection * MOVE_RANGE_SPEED_UNITS)) {
+                    abortMoveRangeTest("MOVE transport send failed");
+                    return;
+                }
                 angleTestHandler.postDelayed(new Runnable() {
                     @Override public void run() { pollMoveRangeAngle(); }
                 }, MOVE_RANGE_POLL_INTERVAL_MS);
@@ -705,8 +698,7 @@ public final class CameraOptionsActivity extends Activity {
     private void stopMoveRangeLegAndVerify() {
         if (!moveRangeRunning) return;
         moveRangeDriving = false;
-        angleTestHandler.removeCallbacks(moveRangeCommand);
-        app.camera().gimbalStop();
+        app.camera().gimbalRangeStop();
         moveRangeFinalReadAttempts = 0;
         angleTestHandler.postDelayed(new Runnable() {
             @Override public void run() { readMoveRangeStoppedPose(); }
@@ -789,8 +781,7 @@ public final class CameraOptionsActivity extends Activity {
         if (!moveRangeRunning) return;
         moveRangeRunning = false;
         moveRangeDriving = false;
-        angleTestHandler.removeCallbacks(moveRangeCommand);
-        app.camera().gimbalStop();
+        app.camera().gimbalRangeStop();
         appendLog("MOVE TEST ABORT", reason);
         showStatus(reason);
         moveRangeStop.setEnabled(false);
@@ -813,8 +804,7 @@ public final class CameraOptionsActivity extends Activity {
     private void finishMoveRangeTest(String result) {
         moveRangeRunning = false;
         moveRangeDriving = false;
-        angleTestHandler.removeCallbacks(moveRangeCommand);
-        app.camera().gimbalStop();
+        app.camera().gimbalRangeStop();
         appendLog("MOVE RANGE TEST END", result);
         showStatus(result);
         finishMoveRangeControls();
@@ -1062,7 +1052,7 @@ public final class CameraOptionsActivity extends Activity {
         if (moveRangeRunning) {
             moveRangeRunning = false;
             moveRangeDriving = false;
-            app.camera().gimbalStop();
+            app.camera().gimbalRangeStop();
         }
         angleTestHandler.removeCallbacksAndMessages(null);
         super.onDestroy();

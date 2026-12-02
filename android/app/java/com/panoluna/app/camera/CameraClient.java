@@ -541,14 +541,26 @@ public final class CameraClient {
                 Messages.gimbalMove(Math.round(pan * 100f), Math.round(tilt * 100f)));
     }
 
-    /**
-     * Диагностический MOVE без пользовательских инверсий. Вектор ограничен протоколом −100…100;
-     * вызывающий код обязан задавать длительность, регулярно читать угол и отправлять стоп.
-     */
-    public boolean gimbalVelocityRaw(int panUnits, int tiltUnits) {
+    /** Experimental range-sweep MOVE matching the extra field observed in Insta360 app traffic. */
+    public boolean gimbalRangeVelocity(int panUnits, int tiltUnits) {
         int pan = Math.max(-100, Math.min(100, panUnits));
         int tilt = Math.max(-100, Math.min(100, tiltUnits));
-        return connection.fire(ProtoCodes.GIMBAL_CONTROL, Messages.gimbalMove(pan, tilt));
+        return connection.fire(ProtoCodes.GIMBAL_CONTROL,
+                Messages.gimbalMoveWithOfficialFlag(pan, tilt));
+    }
+
+    /** Stop MOVE sweep with the same observed official-app field, repeated to avoid packet loss. */
+    public void gimbalRangeStop() {
+        for (int i = 0; i < 4; i++) {
+            connection.fire(ProtoCodes.GIMBAL_CONTROL,
+                    Messages.gimbalMoveWithOfficialFlag(0, 0));
+            try {
+                Thread.sleep(25L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
     }
 
     /** Останавливает гимбал: нулевой вектор отправляется несколько раз, чтобы компенсировать возможную потерю пакета. */

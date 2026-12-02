@@ -64,6 +64,13 @@ public final class Smoke {
         int vy = fy == null ? 0 : fy.asSInt();
         check(vx == 60, "гимбал ось1 (вертикальная) 60, получено " + vx);
         check(vy == -40, "гимбал ось2 (горизонтальная) -40, получено " + vy);
+        byte[] officialMove = Messages.gimbalMoveWithOfficialFlag(-40, 60);
+        Proto.Reader officialReader = new Proto.Reader(officialMove);
+        Integer officialFlag = officialReader.intOrNull(4);
+        check(officialFlag != null && officialFlag == 4,
+                "диагностический MOVE совпадает с наблюдаемым официальным field4=4");
+        check(officialReader.intOrNull(1) != null && officialReader.intOrNull(1) == 1,
+                "diagnostic MOVE keeps action 1");
 
         // 6. Остановка гимбала.
         byte[] stop = Messages.gimbalMove(0, 0);

@@ -108,6 +108,23 @@ public final class Messages {
         return w.toByteArray();
     }
 
+    /**
+     * Пробный MOVE в форме, наблюдавшейся в официальном приложении Insta360: с полем 4=4.
+     * Значение поля 4 не имеет доказанной семантики, поэтому обычный путь панорамы не меняется.
+     */
+    public static byte[] gimbalMoveWithOfficialFlag(int horizontal, int vertical) {
+        horizontal = clamp(horizontal, -100, 100);
+        vertical = clamp(vertical, -100, 100);
+        Proto.Writer axes = new Proto.Writer();
+        if (vertical != 0) axes.sint32(1, vertical);
+        if (horizontal != 0) axes.sint32(2, horizontal);
+        Proto.Writer w = new Proto.Writer();
+        w.int32(1, ProtoCodes.GimbalAction.MOVE);
+        w.message(2, axes.toByteArray());
+        w.int32(4, 4);
+        return w.toByteArray();
+    }
+
     /** SET_ANGLE: action 5, вложенный угол {roll=1, pitch=2, yaw=3}, градусы. */
     public static byte[] gimbalSetAngle(float roll, float pitch, float yaw) {
         if (!isFinite(roll) || !isFinite(pitch) || !isFinite(yaw)) {
