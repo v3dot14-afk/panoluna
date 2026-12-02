@@ -108,6 +108,51 @@ public final class Messages {
         return w.toByteArray();
     }
 
+    /** SET_ANGLE: action 5, вложенный угол {roll=1, pitch=2, yaw=3}, градусы. */
+    public static byte[] gimbalSetAngle(float roll, float pitch, float yaw) {
+        if (!isFinite(roll) || !isFinite(pitch) || !isFinite(yaw)) {
+            throw new IllegalArgumentException("угол должен быть конечным числом");
+        }
+        Proto.Writer angle = new Proto.Writer();
+        if (roll != 0f) angle.float32(1, roll);
+        if (pitch != 0f) angle.float32(2, pitch);
+        if (yaw != 0f) angle.float32(3, yaw);
+        Proto.Writer request = new Proto.Writer();
+        request.int32(1, ProtoCodes.GimbalAction.SET_ANGLE);
+        request.message(5, angle.toByteArray());
+        return request.toByteArray();
+    }
+
+    /** GetPhotographyOptions: repeated type=1 и FunctionMode=2. */
+    public static byte[] getPhotographyOptions(int functionMode, int... types) {
+        Proto.Writer request = new Proto.Writer();
+        if (types != null) {
+            for (int type : types) {
+                request.int32(1, type);
+            }
+        }
+        request.int32(2, functionMode);
+        return request.toByteArray();
+    }
+
+    /** SetPhotographyOptions: repeated type=1, nested values=2, FunctionMode=3. */
+    public static byte[] setPhotographyOptions(int functionMode, int[] types,
+                                               byte[] optionValues) {
+        Proto.Writer request = new Proto.Writer();
+        if (types != null) {
+            for (int type : types) {
+                request.int32(1, type);
+            }
+        }
+        request.message(2, optionValues == null ? new byte[0] : optionValues);
+        request.int32(3, functionMode);
+        return request.toByteArray();
+    }
+
+    private static boolean isFinite(float value) {
+        return !Float.isNaN(value) && !Float.isInfinite(value);
+    }
+
     /** Действие гимбала без осей: только поле 1. */
     public static byte[] gimbalAction(int action) {
         Proto.Writer w = new Proto.Writer();
@@ -244,6 +289,12 @@ public final class Messages {
 
     public static Integer fileListTotal(byte[] payload) {
         return new Proto.Reader(payload).intOrNull(2);
+    }
+
+    /** Значения находятся в поле 2 ответа GetPhotographyOptionsResp. */
+    public static byte[] photographyOptionsValue(byte[] payload) {
+        Proto.Field f = new Proto.Reader(payload).find(2);
+        return f == null ? new byte[0] : f.length;
     }
 
     /** Options: значение находится в поле 2 ответа GetOptionsResp. */

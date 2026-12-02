@@ -161,6 +161,16 @@
         </LinearLayout>
     </LinearLayout>
 
+    <Button
+        android:id="@+id/set_camera_lab"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_button_accent"
+        android:text="@string/settings_camera_lab"
+        android:textColor="?attr/pl_text"
+        android:textSize="13sp" />
+
     <!-- Гимбал -->
     <LinearLayout
         style="@style/CardCompact"

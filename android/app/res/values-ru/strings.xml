@@ -92,6 +92,38 @@
     <string name="pano_plan_12">12 кадров (3×4)</string>
     <string name="pano_plan_36">36 кадров (6×6)</string>
 
+    <!-- Экспериментальные параметры камеры -->
+    <string name="camera_lab_title">Параметры камеры · эксперимент</string>
+    <string name="camera_lab_note">Сначала переведите камеру в обычный режим Фото и остановите панораму. Проверяйте по одному изменению; значения подтверждены не для всех прошивок.</string>
+    <string name="camera_lab_format">Размер фото / формат</string>
+    <string name="camera_lab_white_balance">Баланс белого</string>
+    <string name="camera_lab_color">Цветовой профиль</string>
+    <string name="camera_lab_sharpness">Резкость</string>
+    <string name="camera_lab_zoom">Зум</string>
+    <string name="camera_lab_ev">Экспокоррекция</string>
+    <string name="camera_lab_read">Прочитать настройки камеры</string>
+    <string name="camera_lab_apply">Записать выбранные параметры</string>
+    <string name="camera_lab_gimbal_title">SET_ANGLE · отдельный тест</string>
+    <string name="camera_lab_gimbal_note">Только при остановленной панораме. Углы SET_ANGLE относительны ручке, это не координаты сетки PanoLuna. Команда физически перемещает гимбал. Сначала прочитайте угол; тестовый шаг ограничен 5°. SET_ANGLE не используется в автоматической панораме.</string>
+    <string name="camera_lab_read_angle">Прочитать угол (GET_ANGLE)</string>
+    <string name="camera_lab_yaw">Целевой yaw (°)</string>
+    <string name="camera_lab_pitch">Целевой pitch (°)</string>
+    <string name="camera_lab_send_angle">Отправить SET_ANGLE</string>
+    <string name="camera_lab_not_connected">Камера не подключена</string>
+    <string name="camera_lab_busy">Остановите панораму перед изменением параметров или тестом угла</string>
+    <string name="camera_lab_reading">Чтение настроек…</string>
+    <string name="camera_lab_applying">Запись параметров…</string>
+    <string name="camera_lab_done">Запись завершена; перечитываю значения для проверки</string>
+    <string name="camera_lab_confirm_angle">Будет отправлен SET_ANGLE: yaw %1$.2f°, pitch %2$.2f° (шаг от последнего GET: %3$.2f° / %4$.2f°). Продолжить?</string>
+    <string name="camera_lab_angle_result">Ответ SET_ANGLE: code=%1$d grf=%2$s; поза ответа yaw=%3$s pitch=%4$s. Отдельно перечитайте GET_ANGLE.</string>
+    <string name="camera_lab_error">Ошибка: %1$s</string>
+    <string-array name="camera_lab_format_values"><item>4:3 · 3520×2644 (34)</item><item>16:9 · (29)</item><item>1:1 · (30)</item><item>9:16 · (54)</item><item>UHD · (33)</item></string-array>
+    <string-array name="camera_lab_wb_values"><item>Авто</item><item>2500 K</item><item>3200 K</item><item>4000 K</item><item>5600 K</item><item>6500 K</item><item>8000 K</item><item>10000 K</item></string-array>
+    <string-array name="camera_lab_color_values"><item>Standard</item><item>I-Log</item><item>Dolby Vision</item></string-array>
+    <string-array name="camera_lab_sharpness_values"><item>Низкая</item><item>Средняя</item><item>Высокая</item></string-array>
+    <string-array name="camera_lab_zoom_values"><item>1×</item><item>2×</item><item>3×</item><item>6×</item><item>15×</item></string-array>
+    <string-array name="camera_lab_ev_values"><item>−2 EV</item><item>−1 EV</item><item>−0,7 EV</item><item>−0,3 EV</item><item>0 EV</item><item>+0,3 EV</item><item>+0,7 EV</item><item>+1 EV</item><item>+2 EV</item></string-array>
+
     <!-- Настройки камеры -->
     <string name="cam_title">Камера и съёмка</string>
     <string name="cam_photo_size">Разрешение фото</string>
@@ -134,6 +166,7 @@
         <item>Русский</item>
     </string-array>
     <string name="settings_camera">Камера</string>
+    <string name="settings_camera_lab">Экспериментальные параметры фото и углы</string>
     <string name="settings_host">IP-адрес</string>
     <string name="settings_port">Порт</string>
     <string name="settings_timeout">Таймаут команды (мс)</string>

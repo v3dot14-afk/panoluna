@@ -27,6 +27,7 @@ public final class ProtoCodes {
     public static final int SET_OPTIONS = 7;
     public static final int GET_OPTIONS = 8;
     public static final int SET_PHOTOGRAPHY_OPTIONS = 9;
+    public static final int GET_PHOTOGRAPHY_OPTIONS = 10;
     public static final int GET_CURRENT_CAPTURE_STATUS = 15;
     public static final int GET_TIMELAPSE_OPTIONS = 17;
     public static final int SET_TIMELAPSE_OPTIONS = 18;
@@ -162,6 +163,8 @@ public final class ProtoCodes {
     public static final class GimbalAction {
         public static final int MOVE = 1;
         public static final int BACK_CENTER = 2;
+        /** Абсолютный угол; только для отдельного ручного эксперимента на камере. */
+        public static final int SET_ANGLE = 5;
         public static final int SELFIE_TOGGLE = 3;
         /** GET_ANGLE из открытой схемы; поддержку проверяем отдельно для каждой прошивки. */
         public static final int GET_ANGLE = 6;

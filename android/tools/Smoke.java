@@ -88,6 +88,27 @@ public final class Smoke {
                 "GET_ANGLE yaw разобран как float");
         check(parsedAngle.rawHex.length() > 0, "GET_ANGLE сохраняет исходный ответ");
 
+        // 6а.1. SET_ANGLE: по схеме action 5 + поле угла 5 (roll/pitch/yaw floats).
+        byte[] setAngle = Messages.gimbalSetAngle(0f, 10f, 30f);
+        StringBuilder setAngleHex = new StringBuilder();
+        for (byte b : setAngle) setAngleHex.append(String.format(java.util.Locale.US, "%02x", b & 0xff));
+        check("08052a0a15000020411d0000f041".equals(setAngleHex.toString()),
+                "SET_ANGLE payload совпадает с описанной схемой");
+
+        // 6а.2. GET/SET фотографии кодируют типы отдельно от вложенных значений.
+        byte[] getPhoto = Messages.getPhotographyOptions(6, 39, 35);
+        Proto.Reader getPhotoReader = new Proto.Reader(getPhoto);
+        check(getPhotoReader.intOrNull(1) == 39 && getPhotoReader.intOrNull(2) == 6,
+                "GET_PHOTOGRAPHY_OPTIONS содержит тип и PHOTO FunctionMode");
+        Proto.Writer photoValues = new Proto.Writer();
+        photoValues.int32(39, 5600);
+        byte[] setPhoto = Messages.setPhotographyOptions(6, new int[]{39}, photoValues.toByteArray());
+        Proto.Reader setPhotoReader = new Proto.Reader(setPhoto);
+        Proto.Field optionValueField = setPhotoReader.find(2, 39);
+        check(setPhotoReader.intOrNull(1) == 39 && setPhotoReader.intOrNull(3) == 6
+                        && optionValueField != null && optionValueField.asInt() == 5600,
+                "SET_PHOTOGRAPHY_OPTIONS содержит вложенный тип и значение");
+
         // 6б. Объявление прямого эфира: SET_ACCESS_CAMERA_FILE_STATE(LIVE_VIEW=5) = 08 05.
         // По данным Ripwords, команда разворачивает камеру до START_LIVE_STREAM; без потока гимбал заблокирован.
         byte[] announce = Messages.setAccessCameraFileState(5);

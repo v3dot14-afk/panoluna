@@ -19,7 +19,8 @@ import java.util.concurrent.Executors;
  * Операции с I/O выполняются в пуле потоков, обратные вызовы выполняются в потоке интерфейса. Ответ камеры
  * сам по себе не подтверждает, что настройка применена: для ряда команд прошивка отвечает
  * одинаковым кодом. В частности, статус режима/скорости по отдельному запросу не читается.
- * Настройки разрешения, RAW, экспозиции, баланса белого и зума этой версией не изменяются.
+ * Параметры фото доступны через отдельный экран лабораторных проб; каждое изменение
+ * сверяется последующим GET/readback, поскольку транспортного ответа недостаточно.
  */
 public final class CameraClient {
 
@@ -123,6 +124,21 @@ public final class CameraClient {
     /** Только читает позу гимбала, не посылает команду движения или задания угла. */
     public void fetchGimbalAngle(final Callback<GimbalAngle> callback) {
         run(ProtoCodes.GIMBAL_CONTROL, Messages.gimbalGetAngle(),
+                settings.getRequestTimeoutMs(), new ValueReader<GimbalAngle>() {
+                    @Override
+                    public GimbalAngle read(Ucd2.Frame frame) {
+                        return parseGimbalAngle(frame);
+                    }
+                }, callback);
+    }
+
+    /**
+     * Экспериментальный SET_ANGLE. Вызывается только отдельным ручным экраном, никогда
+     * планировщиком панорамы; ограничения и безопасную величину шага проверяет UI.
+     */
+    public void setGimbalAngle(final float roll, final float pitch, final float yaw,
+                               final Callback<GimbalAngle> callback) {
+        run(ProtoCodes.GIMBAL_CONTROL, Messages.gimbalSetAngle(roll, pitch, yaw),
                 settings.getRequestTimeoutMs(), new ValueReader<GimbalAngle>() {
                     @Override
                     public GimbalAngle read(Ucd2.Frame frame) {
@@ -411,7 +427,7 @@ public final class CameraClient {
     /**
      * Отправляет SET_OPTIONS для photo_sub_mode.
      *
-     * SINGLE (0) — обычный кадр, используемый для внешней 24-кадровой сшивки.
+     * SINGLE (0) — обычный одиночный кадр; в этой версии используется для съёмки планов.
      * INSTA_PANO (8) включает отдельный встроенный режим камеры; приложение его не вызывает.
      * Значение обратного вызова типа Boolean означает только, что пришёл ответ, а не что состояние было прочитано
      * обратно и независимо подтверждено.
@@ -479,6 +495,34 @@ public final class CameraClient {
                 callback.onResult(value);
             }
         });
+    }
+
+    // ---- Параметры фотографии ----
+
+    /** Читает перечисленные типы PhotographyOptions и возвращает вложенное сообщение protobuf. */
+    public void fetchPhotographyOptions(final int functionMode, final int[] types,
+                                        final Callback<byte[]> callback) {
+        run(ProtoCodes.GET_PHOTOGRAPHY_OPTIONS,
+                Messages.getPhotographyOptions(functionMode, types),
+                settings.getRequestTimeoutMs(), new ValueReader<byte[]>() {
+                    @Override
+                    public byte[] read(Ucd2.Frame frame) {
+                        return Messages.photographyOptionsValue(frame.payload);
+                    }
+                }, callback);
+    }
+
+    /** Записывает перечисленные параметры. Фактическое применение проверять отдельным GET. */
+    public void setPhotographyOptions(final int functionMode, final int[] types,
+                                      final byte[] values, final Callback<Boolean> callback) {
+        run(ProtoCodes.SET_PHOTOGRAPHY_OPTIONS,
+                Messages.setPhotographyOptions(functionMode, types, values),
+                settings.getRequestTimeoutMs(), new ValueReader<Boolean>() {
+                    @Override
+                    public Boolean read(Ucd2.Frame frame) {
+                        return frame.code == ProtoCodes.RESPONSE_OK;
+                    }
+                }, callback);
     }
 
     // ---- Гимбал ----

@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/pl_background"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="14dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/camera_lab_title"
+            android:textColor="?attr/pl_text"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/camera_lab_note"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/camera_lab_note"
+            android:textColor="?attr/pl_text_dim"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            style="@style/CardCompact"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="vertical">
+
+            <TextView style="@style/GroupTitle" android:text="@string/camera_lab_format" />
+            <Spinner android:id="@+id/camera_lab_format" android:layout_width="match_parent" android:layout_height="48dp" />
+
+            <TextView style="@style/GroupTitle" android:layout_marginTop="8dp" android:text="@string/camera_lab_white_balance" />
+            <Spinner android:id="@+id/camera_lab_wb" android:layout_width="match_parent" android:layout_height="48dp" />
+
+            <TextView style="@style/GroupTitle" android:layout_marginTop="8dp" android:text="@string/camera_lab_color" />
+            <Spinner android:id="@+id/camera_lab_color" android:layout_width="match_parent" android:layout_height="48dp" />
+
+            <TextView style="@style/GroupTitle" android:layout_marginTop="8dp" android:text="@string/camera_lab_sharpness" />
+            <Spinner android:id="@+id/camera_lab_sharpness" android:layout_width="match_parent" android:layout_height="48dp" />
+
+            <TextView style="@style/GroupTitle" android:layout_marginTop="8dp" android:text="@string/camera_lab_zoom" />
+            <Spinner android:id="@+id/camera_lab_zoom" android:layout_width="match_parent" android:layout_height="48dp" />
+
+            <TextView style="@style/GroupTitle" android:layout_marginTop="8dp" android:text="@string/camera_lab_ev" />
+            <Spinner android:id="@+id/camera_lab_ev" android:layout_width="match_parent" android:layout_height="48dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+                <Button
+                    android:id="@+id/camera_lab_read"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:text="@string/camera_lab_read" />
+                <Button
+                    android:id="@+id/camera_lab_apply"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:text="@string/camera_lab_apply" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            style="@style/CardCompact"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="vertical">
+
+            <TextView style="@style/GroupTitle" android:text="@string/camera_lab_gimbal_title" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="@string/camera_lab_gimbal_note"
+                android:textColor="?attr/pl_text_dim"
+                android:textSize="13sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+                <EditText
+                    android:id="@+id/camera_lab_yaw"
+                    style="@style/EditFieldCompact"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:hint="@string/camera_lab_yaw"
+                    android:inputType="numberSigned|numberDecimal" />
+                <EditText
+                    android:id="@+id/camera_lab_pitch"
+                    style="@style/EditFieldCompact"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:hint="@string/camera_lab_pitch"
+                    android:inputType="numberSigned|numberDecimal" />
+            </LinearLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+                <Button
+                    android:id="@+id/camera_lab_read_angle"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:text="@string/camera_lab_read_angle" />
+                <Button
+                    android:id="@+id/camera_lab_set_angle"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:text="@string/camera_lab_send_angle" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/camera_lab_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:padding="8dp"
+            android:textColor="?attr/pl_text_dim"
+            android:textSize="12sp" />
+    </LinearLayout>
+</ScrollView>

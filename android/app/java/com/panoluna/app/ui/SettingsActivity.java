@@ -125,6 +125,15 @@ public final class SettingsActivity extends Activity {
             }
         });
 
+        Button cameraLab = findViewById(R.id.set_camera_lab);
+        cameraLab.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                startActivity(new android.content.Intent(SettingsActivity.this,
+                        CameraOptionsActivity.class));
+            }
+        });
+
         Button clear = findViewById(R.id.set_clear);
         clear.setOnClickListener(new View.OnClickListener() {
             @Override
