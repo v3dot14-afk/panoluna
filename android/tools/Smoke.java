@@ -191,6 +191,15 @@ public final class Smoke {
         float[] bounded = com.panoluna.app.camera.AngleTestPlan.boundedTarget(0f, 0f, 8f, 0f);
         check(Math.abs(bounded[0] - 5f) < 0.001f && Math.abs(bounded[1]) < 0.001f,
                 "angle-test: ограничивает фактический шаг от последнего readback до 5°");
+        float[] boundedBack = com.panoluna.app.camera.AngleTestPlan.boundedTarget(
+                bounded[0], bounded[1], -5f, 0f);
+        float[] boundedFinal = com.panoluna.app.camera.AngleTestPlan.boundedTarget(
+                boundedBack[0], boundedBack[1], -5f, 0f);
+        check(Math.hypot(boundedBack[0] - bounded[0], boundedBack[1] - bounded[1]) <= 5.001
+                        && Math.hypot(boundedFinal[0] - boundedBack[0],
+                        boundedFinal[1] - boundedBack[1]) <= 5.001
+                        && Math.hypot(boundedFinal[0] + 5f, boundedFinal[1]) < 0.001,
+                "angle-test: длинный возврат разбивается на отдельные ограниченные шаги");
         boolean rejectsEdge = false;
         try { com.panoluna.app.camera.AngleTestPlan.targets(180f, 0f); }
         catch (IllegalArgumentException expected) { rejectsEdge = true; }

@@ -66,6 +66,7 @@ public final class CameraOptionsActivity extends Activity {
     private float testStartYaw;
     private float testStartPitch;
     private static final long ANGLE_TEST_SETTLE_MS = 1800L;
+    private static final double ANGLE_TEST_MAX_READBACK_ERROR_DEG = 2.0;
 
     private boolean hasPhotoReadback;
     private Integer photoHdrSwitch;
@@ -499,11 +500,20 @@ public final class CameraOptionsActivity extends Activity {
     private void sendNextTestTarget() {
         if (!angleTestRunning) return;
         if (angleTestTargetIndex >= angleTestTargets.length) {
-            stopAngleTest("серия завершена; конечная поза должна совпадать с исходной");
+            double baselineError = Math.hypot(lastYaw - testStartYaw, lastPitch - testStartPitch);
+            String result = baselineError <= ANGLE_TEST_MAX_READBACK_ERROR_DEG ? "PASS" : "FAIL";
+            appendLog("FINAL BASELINE", String.format(Locale.US,
+                    "startYaw=%.2f startPitch=%.2f finalYaw=%.2f finalPitch=%.2f "
+                            + "error=%.2f° result=%s threshold=%.2f°",
+                    testStartYaw, testStartPitch, lastYaw, lastPitch, baselineError,
+                    result, ANGLE_TEST_MAX_READBACK_ERROR_DEG));
+            stopAngleTest(result + ": " + (baselineError <= ANGLE_TEST_MAX_READBACK_ERROR_DEG
+                    ? "исходная поза восстановлена в пределах допуска"
+                    : "исходная поза не восстановлена; дальнейшие команды отменены"));
             return;
         }
-        final float plannedYaw = angleTestTargets[angleTestTargetIndex++];
-        final float plannedPitch = angleTestTargets[angleTestTargetIndex++];
+        final float plannedYaw = angleTestTargets[angleTestTargetIndex];
+        final float plannedPitch = angleTestTargets[angleTestTargetIndex + 1];
         final float yaw;
         final float pitch;
         try {
@@ -529,7 +539,9 @@ public final class CameraOptionsActivity extends Activity {
                             return;
                         }
                         angleTestHandler.postDelayed(new Runnable() {
-                            @Override public void run() { readTestTarget(yaw, pitch); }
+                            @Override public void run() {
+                                readTestTarget(yaw, pitch, plannedYaw, plannedPitch);
+                            }
                         }, ANGLE_TEST_SETTLE_MS);
                     }
                     @Override public void onError(String message) {
@@ -539,28 +551,42 @@ public final class CameraOptionsActivity extends Activity {
                 });
     }
 
-    private void readTestTarget(final float targetYaw, final float targetPitch) {
+    private void readTestTarget(final float targetYaw, final float targetPitch,
+                                final float plannedYaw, final float plannedPitch) {
         if (!angleTestRunning) return;
         showStatus("Автотест: GET_ANGLE readback…");
         app.camera().fetchGimbalAngle(new CameraClient.Callback<CameraClient.GimbalAngle>() {
             @Override public void onResult(CameraClient.GimbalAngle angle) {
                 logAngle("GET_ANGLE readback", angle,
-                        "targetYaw=" + fmt(targetYaw) + " targetPitch=" + fmt(targetPitch));
+                        "commandYaw=" + fmt(targetYaw) + " commandPitch=" + fmt(targetPitch)
+                                + " plannedYaw=" + fmt(plannedYaw)
+                                + " plannedPitch=" + fmt(plannedPitch));
                 if (!validTestReadback(angle)) {
                     stopAngleTest("GET_ANGLE readback неполный, ошибка или grf≠0");
                     return;
                 }
-                double error = Math.hypot(angle.yaw - targetYaw, angle.pitch - targetPitch);
+                double commandError = Math.hypot(angle.yaw - targetYaw, angle.pitch - targetPitch);
+                double plannedError = Math.hypot(angle.yaw - plannedYaw, angle.pitch - plannedPitch);
+                boolean commandMatched = commandError <= ANGLE_TEST_MAX_READBACK_ERROR_DEG;
+                boolean plannedReached = plannedError <= ANGLE_TEST_MAX_READBACK_ERROR_DEG;
                 appendLog("VERIFY", String.format(Locale.US,
-                        "error=%.2f° result=%s", error, error <= 2.0 ? "PASS" : "MISMATCH"));
-                if (error > 2.0) {
-                    stopAngleTest("readback не совпал с целью; дальнейшее движение отменено");
+                        "commandError=%.2f° plannedError=%.2f° result=%s",
+                        commandError, plannedError,
+                        !commandMatched ? "MISMATCH" : plannedReached ? "PASS" : "INTERMEDIATE"));
+                if (!commandMatched) {
+                    stopAngleTest("readback не совпал с последней командой; дальнейшее движение отменено");
                     return;
                 }
                 lastYaw = angle.yaw;
                 lastPitch = angle.pitch;
                 lastGrf = angle.grf;
-                sendNextTestTarget();
+                if (plannedReached) {
+                    angleTestTargetIndex += 2;
+                    sendNextTestTarget();
+                } else {
+                    appendLog("STEP CONTINUE", "нужна ещё одна ограниченная команда к запрошенной цели");
+                    sendNextTestTarget();
+                }
             }
             @Override public void onError(String message) {
                 appendLog("GET_ANGLE readback", "ERROR=" + message);
@@ -623,7 +649,7 @@ public final class CameraOptionsActivity extends Activity {
     }
 
     private static String fmt(float value) {
-        return String.format(Locale.US, "%.2f", value);
+        return String.format(Locale.US, "%.2f", Math.abs(value) < 0.005f ? 0f : value);
     }
 
     @Override
@@ -640,7 +666,8 @@ public final class CameraOptionsActivity extends Activity {
     }
 
     private static String formatFloat(Float value) {
-        return value == null ? "--" : String.format(Locale.US, "%.2f", value);
+        if (value == null) return "--";
+        return String.format(Locale.US, "%.2f", Math.abs(value) < 0.005f ? 0f : value);
     }
 
     private void showStatus(String message) {
