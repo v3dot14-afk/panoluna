@@ -526,10 +526,10 @@ public final class CameraOptionsActivity extends Activity {
             return;
         }
         appendLog("SET_ANGLE target", String.format(Locale.US,
-                "yaw=%.2f pitch=%.2f roll=0.00 plannedYaw=%.2f plannedPitch=%.2f",
-                yaw, pitch, plannedYaw, plannedPitch));
-        showStatus(String.format(Locale.US, "Автотест: SET_ANGLE yaw %.2f°, pitch %.2f°",
-                yaw, pitch));
+                "yaw=%s pitch=%s roll=0.00 plannedYaw=%s plannedPitch=%s",
+                fmt(yaw), fmt(pitch), fmt(plannedYaw), fmt(plannedPitch)));
+        showStatus(String.format(Locale.US, "Автотест: SET_ANGLE yaw %s°, pitch %s°",
+                fmt(yaw), fmt(pitch)));
         app.camera().setGimbalAngle(0f, pitch, yaw,
                 new CameraClient.Callback<CameraClient.GimbalAngle>() {
                     @Override public void onResult(CameraClient.GimbalAngle angle) {
