@@ -179,6 +179,23 @@ public final class Smoke {
         check(Math.abs(PanoPlan.LOWER_ROW_TILT_EFFECTIVE_TOLERANCE_DEG - 3.25f) < 0.001f,
                 "допуск нижнего ряда 3° с запасом измерения 0,25°");
 
+        // 9. Экспериментальный angle-test: только документированный диапазон, шаг ≤5°, возврат.
+        float[] angleTargets = com.panoluna.app.camera.AngleTestPlan.targets(0f, 0f);
+        check(com.panoluna.app.camera.AngleTestPlan.areAdjacentStepsBounded(0f, 0f, angleTargets),
+                "angle-test: безопасные шаги и возврат к исходной позе");
+        check(angleTargets.length == 16, "angle-test: yaw/pitch в обе стороны и возврат");
+        check(!com.panoluna.app.camera.AngleTestPlan.isInRange(181f, 0f)
+                        && !com.panoluna.app.camera.AngleTestPlan.isInRange(0f, 91f)
+                        && !com.panoluna.app.camera.AngleTestPlan.isInRange(-100f, 0f),
+                "angle-test: отсекает пределы и yaw hard-stop gap");
+        float[] bounded = com.panoluna.app.camera.AngleTestPlan.boundedTarget(0f, 0f, 8f, 0f);
+        check(Math.abs(bounded[0] - 5f) < 0.001f && Math.abs(bounded[1]) < 0.001f,
+                "angle-test: ограничивает фактический шаг от последнего readback до 5°");
+        boolean rejectsEdge = false;
+        try { com.panoluna.app.camera.AngleTestPlan.targets(180f, 0f); }
+        catch (IllegalArgumentException expected) { rejectsEdge = true; }
+        check(rejectsEdge, "angle-test: отменяет серию рядом с границей диапазона");
+
         System.out.println(failures == 0 ? "ВСЁ OK" : failures + " ОШИБОК");
         if (failures != 0) System.exit(1);
     }

@@ -109,6 +109,15 @@
     <string name="camera_lab_yaw">Целевой yaw (°)</string>
     <string name="camera_lab_pitch">Целевой pitch (°)</string>
     <string name="camera_lab_send_angle">Отправить SET_ANGLE</string>
+    <string name="camera_lab_angle_test_start">Автотест ±5°</string>
+    <string name="camera_lab_angle_test_stop">Стоп теста</string>
+    <string name="camera_lab_angle_test_interrupted">Тест прерван. Уже отправленная команда угла может ещё выполняться; гимбал не останавливается этой кнопкой.</string>
+    <string name="camera_lab_angle_test_confirm">Будет выполнена серия отдельных SET_ANGLE на ±5° от текущего GET_ANGLE по yaw/pitch с возвратом в исходную точку. Консервативные пределы взяты из протокольного исследования Luna Ultra FW 1.1.15, это не спецификация производителя; на FW 1.2.7 границы могут отличаться. Область около yaw hard-stop исключается. Не запускайте панораму, освободите ход гимбала. Продолжить?</string>
+    <string name="camera_lab_log_title">Журнал теста и команд</string>
+    <string name="camera_lab_log_copy">Скопировать журнал</string>
+    <string name="camera_lab_log_clear">Очистить</string>
+    <string name="camera_lab_log_copied">Журнал скопирован в буфер</string>
+    <string name="camera_lab_log_empty">Журнал пуст</string>
     <string name="camera_lab_not_connected">Камера не подключена</string>
     <string name="camera_lab_busy">Остановите панораму перед изменением параметров или тестом угла</string>
     <string name="camera_lab_reading">Чтение настроек…</string>

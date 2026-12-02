@@ -3,16 +3,22 @@ package com.panoluna.app.ui;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.Spinner;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.panoluna.app.PanoLunaApp;
 import com.panoluna.app.R;
+import com.panoluna.app.camera.AngleTestPlan;
 import com.panoluna.app.camera.CameraClient;
 import com.panoluna.app.data.Settings;
 import com.panoluna.app.proto.Messages;
@@ -20,8 +26,11 @@ import com.panoluna.app.proto.Proto;
 import com.panoluna.app.proto.ProtoCodes;
 
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.text.SimpleDateFormat;
+import java.util.TimeZone;
 
 /**
  * Ручная лаборатория параметров фото и отдельная проба SET_ANGLE.
@@ -30,7 +39,7 @@ import java.util.Locale;
 public final class CameraOptionsActivity extends Activity {
     private static final int PHOTO_FUNCTION_MODE = 6;
     private static final int[] PHOTO_READ_TYPES = {30, 6, 7, 35, 39, 40, 53, 63};
-    private static final float MAX_ANGLE_TEST_STEP_DEG = 5f;
+    private static final float MAX_ANGLE_TEST_STEP_DEG = AngleTestPlan.MAX_STEP_DEGREES;
 
     private PanoLunaApp app;
     private Spinner format;
@@ -46,6 +55,17 @@ public final class CameraOptionsActivity extends Activity {
     private Button applyPhoto;
     private Button readAngle;
     private Button setAngle;
+    private Button angleTestStart;
+    private Button angleTestStop;
+    private TextView logText;
+    private StringBuilder commandLog = new StringBuilder();
+    private final Handler angleTestHandler = new Handler(Looper.getMainLooper());
+    private boolean angleTestRunning;
+    private float[] angleTestTargets;
+    private int angleTestTargetIndex;
+    private float testStartYaw;
+    private float testStartPitch;
+    private static final long ANGLE_TEST_SETTLE_MS = 1800L;
 
     private boolean hasPhotoReadback;
     private Integer photoHdrSwitch;
@@ -79,6 +99,28 @@ public final class CameraOptionsActivity extends Activity {
         applyPhoto = findViewById(R.id.camera_lab_apply);
         readAngle = findViewById(R.id.camera_lab_read_angle);
         setAngle = findViewById(R.id.camera_lab_set_angle);
+        angleTestStart = findViewById(R.id.camera_lab_angle_test_start);
+        angleTestStop = findViewById(R.id.camera_lab_angle_test_stop);
+        logText = findViewById(R.id.camera_lab_log_text);
+
+        angleTestStart.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) { confirmAndStartAngleTest(); }
+        });
+        angleTestStop.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                stopAngleTest(getString(R.string.camera_lab_angle_test_interrupted));
+            }
+        });
+        findViewById(R.id.camera_lab_log_copy).setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) { copyLog(); }
+        });
+        findViewById(R.id.camera_lab_log_clear).setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                if (angleTestRunning) return;
+                commandLog.setLength(0);
+                logText.setText("");
+            }
+        });
 
         readPhoto.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View view) { readPhotoSettings(); }
@@ -346,8 +388,8 @@ public final class CameraOptionsActivity extends Activity {
             showStatus("Укажите числовые yaw и pitch");
             return;
         }
-        if (yaw < -180f || yaw > 180f || pitch < -57f || pitch > 120f) {
-            showStatus("Ограничение тестового поля: yaw −180…+180°, pitch −57…+120°");
+        if (!AngleTestPlan.isInRange(yaw, pitch)) {
+            showStatus("Угол вне безопасного диапазона: yaw −180…+180° (без зоны hard-stop), pitch −57…+90°");
             return;
         }
         float dyaw = yaw - lastYaw;
@@ -390,6 +432,207 @@ public final class CameraOptionsActivity extends Activity {
                         showStatus(getString(R.string.camera_lab_error, message));
                     }
                 });
+    }
+
+    private void confirmAndStartAngleTest() {
+        if (!canSend()) return;
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.camera_lab_gimbal_title)
+                .setMessage(R.string.camera_lab_angle_test_confirm)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.camera_lab_angle_test_start,
+                        new DialogInterface.OnClickListener() {
+                            @Override public void onClick(DialogInterface dialog, int which) {
+                                startAngleTest();
+                            }
+                        })
+                .show();
+    }
+
+    private void startAngleTest() {
+        if (!canSend() || angleTestRunning) return;
+        angleTestRunning = true;
+        setTestControlsEnabled(false);
+        angleTestStart.setEnabled(false);
+        angleTestStop.setEnabled(true);
+        appendLog("TEST START", "yaw/pitch ±5°, protocol-survey limits FW 1.1.15 (not maker spec), "
+                + "FW 1.2.7 may differ; return to baseline; no panorama mode");
+        showStatus("Автотест: получаем исходный GET_ANGLE…");
+        app.camera().fetchGimbalAngle(new CameraClient.Callback<CameraClient.GimbalAngle>() {
+            @Override public void onResult(CameraClient.GimbalAngle angle) {
+                logAngle("GET_ANGLE baseline", angle, "baseline");
+                if (!validTestReadback(angle)) {
+                    stopAngleTest("нет полного безопасного исходного GET_ANGLE с grf=0");
+                    return;
+                }
+                testStartYaw = angle.yaw;
+                testStartPitch = angle.pitch;
+                lastYaw = angle.yaw;
+                lastPitch = angle.pitch;
+                lastGrf = angle.grf;
+                try {
+                    angleTestTargets = AngleTestPlan.targets(testStartYaw, testStartPitch);
+                } catch (IllegalArgumentException edge) {
+                    stopAngleTest("исходная поза слишком близка к документированной границе; движение отменено");
+                    return;
+                }
+                angleTestTargetIndex = 0;
+                sendNextTestTarget();
+            }
+            @Override public void onError(String message) {
+                appendLog("GET_ANGLE baseline", "ERROR=" + message);
+                stopAngleTest("исходный GET_ANGLE завершился ошибкой: " + message);
+            }
+        });
+    }
+
+    private boolean withinDocumentedSafeRange(float yaw, float pitch) {
+        return AngleTestPlan.isInRange(yaw, pitch);
+    }
+
+    private boolean validTestReadback(CameraClient.GimbalAngle angle) {
+        return angle != null && angle.responseCode == ProtoCodes.RESPONSE_OK
+                && angle.grf != null && angle.grf == 0
+                && angle.yaw != null && angle.pitch != null;
+    }
+
+    private void sendNextTestTarget() {
+        if (!angleTestRunning) return;
+        if (angleTestTargetIndex >= angleTestTargets.length) {
+            stopAngleTest("серия завершена; конечная поза должна совпадать с исходной");
+            return;
+        }
+        final float plannedYaw = angleTestTargets[angleTestTargetIndex++];
+        final float plannedPitch = angleTestTargets[angleTestTargetIndex++];
+        final float yaw;
+        final float pitch;
+        try {
+            float[] bounded = AngleTestPlan.boundedTarget(lastYaw, lastPitch,
+                    plannedYaw, plannedPitch);
+            yaw = bounded[0];
+            pitch = bounded[1];
+        } catch (IllegalArgumentException unsafe) {
+            stopAngleTest("цель вне консервативного безопасного диапазона — отменено");
+            return;
+        }
+        appendLog("SET_ANGLE target", String.format(Locale.US,
+                "yaw=%.2f pitch=%.2f roll=0.00 plannedYaw=%.2f plannedPitch=%.2f",
+                yaw, pitch, plannedYaw, plannedPitch));
+        showStatus(String.format(Locale.US, "Автотест: SET_ANGLE yaw %.2f°, pitch %.2f°",
+                yaw, pitch));
+        app.camera().setGimbalAngle(0f, pitch, yaw,
+                new CameraClient.Callback<CameraClient.GimbalAngle>() {
+                    @Override public void onResult(CameraClient.GimbalAngle angle) {
+                        logAngle("SET_ANGLE response", angle, "ack/readback payload");
+                        if (angle.responseCode != ProtoCodes.RESPONSE_OK) {
+                            stopAngleTest("SET_ANGLE response code=" + angle.responseCode);
+                            return;
+                        }
+                        angleTestHandler.postDelayed(new Runnable() {
+                            @Override public void run() { readTestTarget(yaw, pitch); }
+                        }, ANGLE_TEST_SETTLE_MS);
+                    }
+                    @Override public void onError(String message) {
+                        appendLog("SET_ANGLE", "ERROR=" + message);
+                        stopAngleTest("ошибка SET_ANGLE: " + message);
+                    }
+                });
+    }
+
+    private void readTestTarget(final float targetYaw, final float targetPitch) {
+        if (!angleTestRunning) return;
+        showStatus("Автотест: GET_ANGLE readback…");
+        app.camera().fetchGimbalAngle(new CameraClient.Callback<CameraClient.GimbalAngle>() {
+            @Override public void onResult(CameraClient.GimbalAngle angle) {
+                logAngle("GET_ANGLE readback", angle,
+                        "targetYaw=" + fmt(targetYaw) + " targetPitch=" + fmt(targetPitch));
+                if (!validTestReadback(angle)) {
+                    stopAngleTest("GET_ANGLE readback неполный, ошибка или grf≠0");
+                    return;
+                }
+                double error = Math.hypot(angle.yaw - targetYaw, angle.pitch - targetPitch);
+                appendLog("VERIFY", String.format(Locale.US,
+                        "error=%.2f° result=%s", error, error <= 2.0 ? "PASS" : "MISMATCH"));
+                if (error > 2.0) {
+                    stopAngleTest("readback не совпал с целью; дальнейшее движение отменено");
+                    return;
+                }
+                lastYaw = angle.yaw;
+                lastPitch = angle.pitch;
+                lastGrf = angle.grf;
+                sendNextTestTarget();
+            }
+            @Override public void onError(String message) {
+                appendLog("GET_ANGLE readback", "ERROR=" + message);
+                stopAngleTest("ошибка/таймаут GET_ANGLE: " + message);
+            }
+        });
+    }
+
+    private void stopAngleTest(String reason) {
+        if (!angleTestRunning) return;
+        angleTestRunning = false;
+        angleTestHandler.removeCallbacksAndMessages(null);
+        setTestControlsEnabled(true);
+        angleTestStart.setEnabled(true);
+        angleTestStop.setEnabled(false);
+        appendLog("TEST END", reason);
+        showStatus(reason);
+    }
+
+    private void setTestControlsEnabled(boolean enabled) {
+        readPhoto.setEnabled(enabled);
+        applyPhoto.setEnabled(enabled);
+        readAngle.setEnabled(enabled);
+        setAngle.setEnabled(enabled);
+    }
+
+    private void logAngle(String label, CameraClient.GimbalAngle angle, String details) {
+        if (angle == null) {
+            appendLog(label, "null response; " + details);
+            return;
+        }
+        appendLog(label, String.format(Locale.US,
+                "grf=%s code=%d roll=%s pitch=%s yaw=%s details=%s raw=%s",
+                String.valueOf(angle.grf), angle.responseCode, formatFloat(angle.roll),
+                formatFloat(angle.pitch), formatFloat(angle.yaw), details,
+                angle.rawHex == null ? "<unavailable>" : angle.rawHex));
+    }
+
+    private void appendLog(String label, String details) {
+        String timestamp = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US) {{
+            setTimeZone(TimeZone.getTimeZone("UTC"));
+        }}.format(new Date());
+        commandLog.append(timestamp).append(" | ").append(label).append(" | ")
+                .append(details).append('\n');
+        logText.setText(commandLog.toString());
+        final android.widget.ScrollView scroll = findViewById(R.id.camera_lab_log_scroll);
+        scroll.post(new Runnable() {
+            @Override public void run() { scroll.fullScroll(View.FOCUS_DOWN); }
+        });
+    }
+
+    private void copyLog() {
+        if (commandLog.length() == 0) {
+            Toast.makeText(this, R.string.camera_lab_log_empty, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        clipboard.setPrimaryClip(ClipData.newPlainText("PanoLuna camera lab log", commandLog.toString()));
+        Toast.makeText(this, R.string.camera_lab_log_copied, Toast.LENGTH_SHORT).show();
+    }
+
+    private static String fmt(float value) {
+        return String.format(Locale.US, "%.2f", value);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (angleTestRunning) {
+            stopAngleTest(getString(R.string.camera_lab_angle_test_interrupted));
+        }
+        angleTestHandler.removeCallbacksAndMessages(null);
+        super.onDestroy();
     }
 
     private static float parseAngle(String value) {

@@ -109,6 +109,15 @@
     <string name="camera_lab_yaw">Target yaw (°)</string>
     <string name="camera_lab_pitch">Target pitch (°)</string>
     <string name="camera_lab_send_angle">Send SET_ANGLE</string>
+    <string name="camera_lab_angle_test_start">Auto-test ±5°</string>
+    <string name="camera_lab_angle_test_stop">Stop test</string>
+    <string name="camera_lab_angle_test_interrupted">Test interrupted. An already-sent angle command may still be running; this button does not stop the gimbal.</string>
+    <string name="camera_lab_angle_test_confirm">The test sends separate SET_ANGLE targets ±5° from current GET_ANGLE on yaw/pitch, then returns to the start. Conservative limits come from a Luna Ultra firmware 1.1.15 protocol survey, not a manufacturer specification; firmware 1.2.7 may differ. The yaw hard-stop area is excluded. Do not run panorama; clear the gimbal path. Continue?</string>
+    <string name="camera_lab_log_title">Test and command log</string>
+    <string name="camera_lab_log_copy">Copy log</string>
+    <string name="camera_lab_log_clear">Clear</string>
+    <string name="camera_lab_log_copied">Log copied to clipboard</string>
+    <string name="camera_lab_log_empty">The log is empty</string>
     <string name="camera_lab_not_connected">Camera is not connected</string>
     <string name="camera_lab_busy">Stop panorama before changing parameters or testing an angle</string>
     <string name="camera_lab_reading">Reading settings…</string>

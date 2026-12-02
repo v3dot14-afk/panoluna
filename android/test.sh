@@ -43,5 +43,6 @@ mkdir -p "$WORK/classes"
     "$APP/java/com/panoluna/app/proto/Messages.java" \
     "$APP/java/com/panoluna/app/proto/Ucd2.java" \
     "$APP/java/com/panoluna/app/camera/PanoPlan.java" \
+    "$APP/java/com/panoluna/app/camera/AngleTestPlan.java" \
     "$TOOLS/Smoke.java"
 "$JAVA" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp "$WORK/classes" Smoke
