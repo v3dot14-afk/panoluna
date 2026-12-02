@@ -112,6 +112,10 @@
     <string name="camera_lab_angle_test_start">Автотест ±5°</string>
     <string name="camera_lab_angle_test_stop">Стоп теста</string>
     <string name="camera_lab_angle_test_interrupted">Тест прерван. Уже отправленная команда угла может ещё выполняться; гимбал не останавливается этой кнопкой.</string>
+    <string name="camera_lab_move_range_start">MOVE-тест границ</string>
+    <string name="camera_lab_move_range_stop">Стоп MOVE-теста</string>
+    <string name="camera_lab_move_range_confirm">Тест выполнит медленный MOVE-обход рабочих границ Pan и Pitch, останавливаясь за 5° до спецификационных пределов, затем вернётся к исходной позе. Тест длительный (обычно до ~15 минут); каждый участок ограничен таймаутом 4 минуты. Остановите запись, установите камеру устойчиво и освободите весь путь гимбала; не включайте панорамный режим камеры и будьте рядом с кнопкой остановки. Механических упоров тест не касается. Запустить?</string>
+    <string name="camera_lab_move_range_stopped">MOVE остановлен. Сначала проверьте текущую позу GET_ANGLE; автоматический возврат после аварийной остановки не выполняется.</string>
     <string name="camera_lab_angle_test_confirm">Будет выполнена серия отдельных SET_ANGLE на ±5° от текущего GET_ANGLE по yaw/pitch с возвратом в исходную точку. Консервативные пределы взяты из протокольного исследования Luna Ultra FW 1.1.15, это не спецификация производителя; на FW 1.2.7 границы могут отличаться. Область около yaw hard-stop исключается. Не запускайте панораму, освободите ход гимбала. Продолжить?</string>
     <string name="camera_lab_log_title">Журнал теста и команд</string>
     <string name="camera_lab_log_copy">Скопировать журнал</string>

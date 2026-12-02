@@ -5,34 +5,28 @@ public final class AngleTestPlan {
     public static final float MAX_STEP_DEGREES = 5f;
     public static final float MIN_YAW = -180f;
     public static final float MAX_YAW = 180f;
-    // Conservative limits from the protocol survey for Luna Ultra firmware 1.1.15;
-    // not a manufacturer-issued specification, and firmware 1.2.7 may differ.
-    public static final float MIN_PITCH = -57f;
-    public static final float MAX_PITCH = 90f;
-    // The surveyed reachable yaw arc has a hard-stop gap around -125°…-58°.
-    // Keep an extra 5° margin because those endpoints are approximate.
-    public static final float YAW_GAP_GUARD_MIN = -130f;
-    public static final float YAW_GAP_GUARD_MAX = -53f;
+    public static final float MIN_PITCH = GimbalRangePlan.SAFE_PITCH_MIN;
+    public static final float MAX_PITCH = GimbalRangePlan.SAFE_PITCH_MAX;
 
     private AngleTestPlan() { }
 
     public static boolean isInRange(float yaw, float pitch) {
-        return yaw >= MIN_YAW && yaw <= MAX_YAW
-                && pitch >= MIN_PITCH && pitch <= MAX_PITCH
-                && (yaw <= YAW_GAP_GUARD_MIN || yaw >= YAW_GAP_GUARD_MAX);
+        return yaw >= MIN_YAW && yaw <= MAX_YAW && GimbalRangePlan.isSafePose(yaw, pitch);
     }
 
     /** Targets are flat yaw,pitch pairs. Every move is at most five degrees; ends at baseline. */
     public static float[] targets(float yaw, float pitch) {
         if (!isInRange(yaw, pitch)
-                || yaw - MAX_STEP_DEGREES < MIN_YAW || yaw + MAX_STEP_DEGREES > MAX_YAW
-                || pitch - MAX_STEP_DEGREES < MIN_PITCH || pitch + MAX_STEP_DEGREES > MAX_PITCH) {
+                || !isInRange(wrapYaw(yaw + MAX_STEP_DEGREES), pitch)
+                || !isInRange(wrapYaw(yaw - MAX_STEP_DEGREES), pitch)
+                || !isInRange(yaw, pitch + MAX_STEP_DEGREES)
+                || !isInRange(yaw, pitch - MAX_STEP_DEGREES)) {
             throw new IllegalArgumentException("baseline too close to documented range edge");
         }
         return new float[] {
-                yaw + 5f, pitch,
+                wrapYaw(yaw + 5f), pitch,
                 yaw, pitch,
-                yaw - 5f, pitch,
+                wrapYaw(yaw - 5f), pitch,
                 yaw, pitch,
                 yaw, pitch + 5f,
                 yaw, pitch,
@@ -47,7 +41,7 @@ public final class AngleTestPlan {
         if (!isInRange(currentYaw, currentPitch) || !isInRange(requestedYaw, requestedPitch)) {
             throw new IllegalArgumentException("pose outside conservative safe range");
         }
-        float deltaYaw = requestedYaw - currentYaw;
+        float deltaYaw = GimbalRangePlan.unwrapDelta(currentYaw, requestedYaw);
         float deltaPitch = requestedPitch - currentPitch;
         double distance = Math.hypot(deltaYaw, deltaPitch);
         if (distance > MAX_STEP_DEGREES) {
@@ -55,7 +49,7 @@ public final class AngleTestPlan {
             deltaYaw *= scale;
             deltaPitch *= scale;
         }
-        float[] bounded = {currentYaw + deltaYaw, currentPitch + deltaPitch};
+        float[] bounded = {wrapYaw(currentYaw + deltaYaw), currentPitch + deltaPitch};
         if (!isInRange(bounded[0], bounded[1])) {
             throw new IllegalArgumentException("bounded pose outside conservative safe range");
         }
@@ -69,12 +63,18 @@ public final class AngleTestPlan {
         for (int i = 0; i < targets.length; i += 2) {
             float yaw = targets[i];
             float pitch = targets[i + 1];
-            double step = Math.hypot(yaw - previousYaw, pitch - previousPitch);
+            double step = Math.hypot(GimbalRangePlan.unwrapDelta(previousYaw, yaw), pitch - previousPitch);
             if (!isInRange(yaw, pitch) || step > MAX_STEP_DEGREES + 0.0001f) return false;
             previousYaw = yaw;
             previousPitch = pitch;
         }
-        return Math.abs(previousYaw - startYaw) < 0.0001f
+        return Math.abs(GimbalRangePlan.unwrapDelta(previousYaw, startYaw)) < 0.0001f
                 && Math.abs(previousPitch - startPitch) < 0.0001f;
+    }
+
+    private static float wrapYaw(float yaw) {
+        while (yaw > 180f) yaw -= 360f;
+        while (yaw < -180f) yaw += 360f;
+        return yaw;
     }
 }

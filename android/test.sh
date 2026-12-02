@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Проверяет части логики, выполняемые на JVM без Android:
-# кодек UCD2, сообщения protobuf, план съёмки и экспорт.
+# кодек UCD2, сообщения protobuf, план съёмки и guarded SET_ANGLE/MOVE диапазоны.
 #
 # Это не заменяет проверку на устройстве: скрипт не тестирует поведение камеры.
 
@@ -44,5 +44,6 @@ mkdir -p "$WORK/classes"
     "$APP/java/com/panoluna/app/proto/Ucd2.java" \
     "$APP/java/com/panoluna/app/camera/PanoPlan.java" \
     "$APP/java/com/panoluna/app/camera/AngleTestPlan.java" \
+    "$APP/java/com/panoluna/app/camera/GimbalRangePlan.java" \
     "$TOOLS/Smoke.java"
 "$JAVA" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp "$WORK/classes" Smoke

@@ -185,9 +185,26 @@ public final class Smoke {
                 "angle-test: безопасные шаги и возврат к исходной позе");
         check(angleTargets.length == 16, "angle-test: yaw/pitch в обе стороны и возврат");
         check(!com.panoluna.app.camera.AngleTestPlan.isInRange(181f, 0f)
-                        && !com.panoluna.app.camera.AngleTestPlan.isInRange(0f, 91f)
+                        && !com.panoluna.app.camera.AngleTestPlan.isInRange(0f, 116f)
                         && !com.panoluna.app.camera.AngleTestPlan.isInRange(-100f, 0f),
-                "angle-test: отсекает пределы и yaw hard-stop gap");
+                "angle-test: отсекает края с запасом и yaw wrap gap");
+        check(Math.abs(com.panoluna.app.camera.GimbalRangePlan.panFromYaw(-57f) + 57f) < 0.001f
+                        && Math.abs(com.panoluna.app.camera.GimbalRangePlan.panFromYaw(-125f) - 235f) < 0.001f
+                        && Math.abs(com.panoluna.app.camera.GimbalRangePlan.panFromYaw(-180f) - 180f) < 0.001f,
+                "manufacturer Pan range maps through signed GET yaw wrap");
+        check(Math.abs(com.panoluna.app.camera.GimbalRangePlan.nextPan(179f, 179f, -179f) - 181f) < 0.001f,
+                "MOVE survey unwraps yaw crossing ±180°");
+        float[] surveyTargets = com.panoluna.app.camera.GimbalRangePlan.surveyTargets(0f, 0f);
+        check(surveyTargets.length == 16
+                        && Math.abs(surveyTargets[0] - (-52f)) < 0.001f
+                        && Math.abs(surveyTargets[4] - 230f) < 0.001f
+                        && Math.abs(surveyTargets[9] - (-52f)) < 0.001f
+                        && Math.abs(surveyTargets[13] - 115f) < 0.001f,
+                "MOVE survey approaches all four controllable edges with five-degree margin");
+        boolean rejectsNearEdgeBaseline = false;
+        try { com.panoluna.app.camera.GimbalRangePlan.surveyTargets(0f, 112f); }
+        catch (IllegalArgumentException expected) { rejectsNearEdgeBaseline = true; }
+        check(rejectsNearEdgeBaseline, "MOVE survey requires a central recoverable baseline");
         float[] bounded = com.panoluna.app.camera.AngleTestPlan.boundedTarget(0f, 0f, 8f, 0f);
         check(Math.abs(bounded[0] - 5f) < 0.001f && Math.abs(bounded[1]) < 0.001f,
                 "angle-test: ограничивает фактический шаг от последнего readback до 5°");
@@ -201,7 +218,7 @@ public final class Smoke {
                         && Math.hypot(boundedFinal[0] + 5f, boundedFinal[1]) < 0.001,
                 "angle-test: длинный возврат разбивается на отдельные ограниченные шаги");
         boolean rejectsEdge = false;
-        try { com.panoluna.app.camera.AngleTestPlan.targets(180f, 0f); }
+        try { com.panoluna.app.camera.AngleTestPlan.targets(-130f, 0f); }
         catch (IllegalArgumentException expected) { rejectsEdge = true; }
         check(rejectsEdge, "angle-test: отменяет серию рядом с границей диапазона");
 

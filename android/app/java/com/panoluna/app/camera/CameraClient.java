@@ -541,6 +541,16 @@ public final class CameraClient {
                 Messages.gimbalMove(Math.round(pan * 100f), Math.round(tilt * 100f)));
     }
 
+    /**
+     * Диагностический MOVE без пользовательских инверсий. Вектор ограничен протоколом −100…100;
+     * вызывающий код обязан задавать длительность, регулярно читать угол и отправлять стоп.
+     */
+    public boolean gimbalVelocityRaw(int panUnits, int tiltUnits) {
+        int pan = Math.max(-100, Math.min(100, panUnits));
+        int tilt = Math.max(-100, Math.min(100, tiltUnits));
+        return connection.fire(ProtoCodes.GIMBAL_CONTROL, Messages.gimbalMove(pan, tilt));
+    }
+
     /** Останавливает гимбал: нулевой вектор отправляется несколько раз, чтобы компенсировать возможную потерю пакета. */
     public void gimbalStop() {
         for (int i = 0; i < 4; i++) {

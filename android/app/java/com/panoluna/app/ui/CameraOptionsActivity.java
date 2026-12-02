@@ -8,7 +8,9 @@ import android.content.ClipboardManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.View;
+import android.view.WindowManager;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
@@ -20,6 +22,7 @@ import com.panoluna.app.PanoLunaApp;
 import com.panoluna.app.R;
 import com.panoluna.app.camera.AngleTestPlan;
 import com.panoluna.app.camera.CameraClient;
+import com.panoluna.app.camera.GimbalRangePlan;
 import com.panoluna.app.data.Settings;
 import com.panoluna.app.proto.Messages;
 import com.panoluna.app.proto.Proto;
@@ -57,6 +60,8 @@ public final class CameraOptionsActivity extends Activity {
     private Button setAngle;
     private Button angleTestStart;
     private Button angleTestStop;
+    private Button moveRangeStart;
+    private Button moveRangeStop;
     private TextView logText;
     private StringBuilder commandLog = new StringBuilder();
     private final Handler angleTestHandler = new Handler(Looper.getMainLooper());
@@ -65,8 +70,50 @@ public final class CameraOptionsActivity extends Activity {
     private int angleTestTargetIndex;
     private float testStartYaw;
     private float testStartPitch;
+
+    private boolean moveRangeRunning;
+    private boolean moveRangeDriving;
+    private int moveRangeLegIndex;
+    private int moveRangePanDirection;
+    private int moveRangePitchDirection;
+    private int moveRangeFinalReadAttempts;
+    private float moveRangeStartYaw;
+    private float moveRangeStartPan;
+    private float moveRangeStartPitch;
+    private float moveRangeCurrentPan;
+    private float moveRangeLastYaw;
+    private float moveRangeCurrentPitch;
+    private float moveRangeTargetPan;
+    private float moveRangeTargetPitch;
+    private long moveRangeLegStartedAt;
+    private long moveRangeLastProgressAt;
+    private long moveRangeLastLogAt;
+    private float[] moveRangeTargets;
+    private String moveRangeLegName;
+
+    private final Runnable moveRangeCommand = new Runnable() {
+        @Override public void run() {
+            if (!moveRangeRunning || !moveRangeDriving) return;
+            boolean sent = app.camera().gimbalVelocityRaw(
+                    moveRangePanDirection * MOVE_RANGE_SPEED_UNITS,
+                    moveRangePitchDirection * MOVE_RANGE_SPEED_UNITS);
+            if (!sent) {
+                abortMoveRangeTest("MOVE transport send failed");
+                return;
+            }
+            angleTestHandler.postDelayed(this, MOVE_RANGE_COMMAND_INTERVAL_MS);
+        }
+    };
+
     private static final long ANGLE_TEST_SETTLE_MS = 1800L;
     private static final double ANGLE_TEST_MAX_READBACK_ERROR_DEG = 2.0;
+    private static final int MOVE_RANGE_SPEED_UNITS = 2;
+    private static final long MOVE_RANGE_COMMAND_INTERVAL_MS = 50L;
+    private static final long MOVE_RANGE_POLL_INTERVAL_MS = 200L;
+    private static final long MOVE_RANGE_SETTLE_MS = 450L;
+    private static final long MOVE_RANGE_LEG_TIMEOUT_MS = 240000L;
+    private static final long MOVE_RANGE_STALL_TIMEOUT_MS = 1500L;
+    private static final double MOVE_RANGE_MAX_FINAL_ERROR_DEG = 3.0;
 
     private boolean hasPhotoReadback;
     private Integer photoHdrSwitch;
@@ -102,8 +149,18 @@ public final class CameraOptionsActivity extends Activity {
         setAngle = findViewById(R.id.camera_lab_set_angle);
         angleTestStart = findViewById(R.id.camera_lab_angle_test_start);
         angleTestStop = findViewById(R.id.camera_lab_angle_test_stop);
+        moveRangeStart = findViewById(R.id.camera_lab_move_range_start);
+        moveRangeStop = findViewById(R.id.camera_lab_move_range_stop);
         logText = findViewById(R.id.camera_lab_log_text);
 
+        moveRangeStart.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) { confirmAndStartMoveRangeTest(); }
+        });
+        moveRangeStop.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                abortMoveRangeTest(getString(R.string.camera_lab_move_range_stopped));
+            }
+        });
         angleTestStart.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View view) { confirmAndStartAngleTest(); }
         });
@@ -390,10 +447,10 @@ public final class CameraOptionsActivity extends Activity {
             return;
         }
         if (!AngleTestPlan.isInRange(yaw, pitch)) {
-            showStatus("Угол вне безопасного диапазона: yaw −180…+180° (без зоны hard-stop), pitch −57…+90°");
+            showStatus("Вне рабочего диапазона с запасом 5°: Pan −52…+230° (yaw с wrap), Pitch −52…+115°");
             return;
         }
-        float dyaw = yaw - lastYaw;
+        float dyaw = GimbalRangePlan.unwrapDelta(lastYaw, yaw);
         float dpitch = pitch - lastPitch;
         float distance = (float) Math.sqrt(dyaw * dyaw + dpitch * dpitch);
         if (distance < 0.05f || distance > MAX_ANGLE_TEST_STEP_DEG) {
@@ -433,6 +490,342 @@ public final class CameraOptionsActivity extends Activity {
                         showStatus(getString(R.string.camera_lab_error, message));
                     }
                 });
+    }
+
+    private void confirmAndStartMoveRangeTest() {
+        if (!canSend() || angleTestRunning || moveRangeRunning) return;
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.camera_lab_move_range_start)
+                .setMessage(R.string.camera_lab_move_range_confirm)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.camera_lab_move_range_start,
+                        new DialogInterface.OnClickListener() {
+                            @Override public void onClick(DialogInterface dialog, int which) {
+                                startMoveRangeTest();
+                            }
+                        })
+                .show();
+    }
+
+    private void startMoveRangeTest() {
+        if (!canSend() || angleTestRunning || moveRangeRunning) return;
+        moveRangeRunning = true;
+        moveRangeDriving = false;
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        setTestControlsEnabled(false);
+        angleTestStart.setEnabled(false);
+        angleTestStop.setEnabled(false);
+        moveRangeStop.setEnabled(true);
+        appendLog("MOVE RANGE TEST START", String.format(Locale.US,
+                "Insta360 working Pan %.0f…%.0f°, Pitch %.0f…%.0f°; margin=%.0f°, "
+                        + "speed=%d/100; yaw-wrap mapping is inferred; mechanical endpoints excluded; "
+                        + "source=https://onlinemanual.insta360.com/lunaultra/en-us/specs/specs",
+                GimbalRangePlan.PAN_MIN, GimbalRangePlan.PAN_MAX,
+                GimbalRangePlan.PITCH_MIN, GimbalRangePlan.PITCH_MAX,
+                GimbalRangePlan.EDGE_MARGIN, MOVE_RANGE_SPEED_UNITS));
+        showStatus("MOVE-тест: считываем исходную позу…");
+        app.camera().fetchGimbalAngle(new CameraClient.Callback<CameraClient.GimbalAngle>() {
+            @Override public void onResult(CameraClient.GimbalAngle angle) {
+                logAngle("MOVE baseline", angle, "before range sweep");
+                if (!validTestReadback(angle)) {
+                    abortMoveRangeTest("исходный GET_ANGLE не полный, неуспокоенный или grf≠0");
+                    return;
+                }
+                try {
+                    moveRangeStartPan = GimbalRangePlan.panFromYaw(angle.yaw);
+                    moveRangeTargets = GimbalRangePlan.surveyTargets(
+                            moveRangeStartPan, angle.pitch);
+                } catch (IllegalArgumentException invalidStart) {
+                    abortMoveRangeTest("исходная поза вне безопасного стартового окна: "
+                            + invalidStart.getMessage());
+                    return;
+                }
+                moveRangeStartYaw = angle.yaw;
+                moveRangeStartPitch = angle.pitch;
+                moveRangeCurrentPan = moveRangeStartPan;
+                moveRangeLastYaw = angle.yaw;
+                moveRangeCurrentPitch = angle.pitch;
+                moveRangeLegIndex = 0;
+                appendLog("MOVE BASELINE COORDINATES", String.format(Locale.US,
+                        "yaw=%.2f° => manufacturerPan=%.2f° pitch=%.2f°; "
+                                + "targets Pan %.2f/%.2f, Pitch %.2f/%.2f",
+                        angle.yaw, moveRangeStartPan, angle.pitch,
+                        GimbalRangePlan.SAFE_PAN_MIN, GimbalRangePlan.SAFE_PAN_MAX,
+                        GimbalRangePlan.SAFE_PITCH_MIN, GimbalRangePlan.SAFE_PITCH_MAX));
+                beginMoveRangeLeg();
+            }
+            @Override public void onError(String message) {
+                appendLog("MOVE baseline", "ERROR=" + message);
+                abortMoveRangeTest("ошибка исходного GET_ANGLE: " + message);
+            }
+        });
+    }
+
+    private void beginMoveRangeLeg() {
+        if (!moveRangeRunning) return;
+        if (moveRangeLegIndex >= moveRangeTargets.length / 2) {
+            double returnError = Math.hypot(moveRangeCurrentPan - moveRangeStartPan,
+                    moveRangeCurrentPitch - moveRangeStartPitch);
+            String outcome = returnError <= ANGLE_TEST_MAX_READBACK_ERROR_DEG ? "PASS" : "FAIL";
+            appendLog("MOVE FINAL BASELINE", String.format(Locale.US,
+                    "startYaw=%.2f startPan=%.2f finalYaw=%.2f finalPan=%.2f "
+                            + "startPitch=%.2f finalPitch=%.2f error=%.2f° result=%s",
+                    moveRangeStartYaw, moveRangeStartPan, moveRangeLastYaw,
+                    moveRangeCurrentPan, moveRangeStartPitch,
+                    moveRangeCurrentPitch, returnError, outcome));
+            finishMoveRangeTest(outcome + ("PASS".equals(outcome)
+                    ? ": рабочие границы пройдены, исходная поза восстановлена"
+                    : ": возврат к исходной позе вне допуска"));
+            return;
+        }
+        moveRangeTargetPan = moveRangeTargets[moveRangeLegIndex * 2];
+        moveRangeTargetPitch = moveRangeTargets[moveRangeLegIndex * 2 + 1];
+        moveRangeLegName = moveRangeLegName(moveRangeLegIndex);
+        float panDelta = moveRangeTargetPan - moveRangeCurrentPan;
+        float pitchDelta = moveRangeTargetPitch - moveRangeCurrentPitch;
+        if (Math.abs(panDelta) >= Math.abs(pitchDelta)) {
+            moveRangePanDirection = panDelta > 0f ? 1 : panDelta < 0f ? -1 : 0;
+            moveRangePitchDirection = 0;
+        } else {
+            moveRangePanDirection = 0;
+            moveRangePitchDirection = pitchDelta > 0f ? 1 : pitchDelta < 0f ? -1 : 0;
+        }
+        if (moveRangePanDirection == 0 && moveRangePitchDirection == 0) {
+            abortMoveRangeTest("цель совпала с текущей позой до начала участка " + moveRangeLegName);
+            return;
+        }
+        moveRangeLegStartedAt = SystemClock.elapsedRealtime();
+        moveRangeLastProgressAt = moveRangeLegStartedAt;
+        moveRangeLastLogAt = 0L;
+        moveRangeDriving = true;
+        appendLog("MOVE LEG START", String.format(Locale.US,
+                "%d/8 %s fromPan=%.2f toPan=%.2f fromPitch=%.2f toPitch=%.2f direction=(%d,%d)",
+                moveRangeLegIndex + 1, moveRangeLegName, moveRangeCurrentPan,
+                moveRangeTargetPan, moveRangeCurrentPitch, moveRangeTargetPitch,
+                moveRangePanDirection, moveRangePitchDirection));
+        showStatus("MOVE-тест: " + moveRangeLegName);
+        angleTestHandler.removeCallbacks(moveRangeCommand);
+        angleTestHandler.post(moveRangeCommand);
+        pollMoveRangeAngle();
+    }
+
+    private static String moveRangeLegName(int index) {
+        switch (index) {
+            case 0: return "Pan minimum approach";
+            case 1: return "Pan return to baseline";
+            case 2: return "Pan maximum approach";
+            case 3: return "Pan return to baseline";
+            case 4: return "Pitch minimum approach";
+            case 5: return "Pitch return to baseline";
+            case 6: return "Pitch maximum approach";
+            default: return "Pitch return to baseline";
+        }
+    }
+
+    private void pollMoveRangeAngle() {
+        if (!moveRangeRunning || !moveRangeDriving) return;
+        long now = SystemClock.elapsedRealtime();
+        if (now - moveRangeLegStartedAt > MOVE_RANGE_LEG_TIMEOUT_MS) {
+            abortMoveRangeTest("таймаут участка MOVE: " + moveRangeLegName);
+            return;
+        }
+        app.camera().fetchGimbalAngle(new CameraClient.Callback<CameraClient.GimbalAngle>() {
+            @Override public void onResult(CameraClient.GimbalAngle angle) {
+                if (!moveRangeRunning || !moveRangeDriving) return;
+                if (angle == null || angle.responseCode != ProtoCodes.RESPONSE_OK
+                        || angle.yaw == null || angle.pitch == null || angle.grf == null) {
+                    appendLog("MOVE GET_ANGLE", "неполный ответ; прекращаю движение");
+                    abortMoveRangeTest("GET_ANGLE во время MOVE неполный");
+                    return;
+                }
+                long now = SystemClock.elapsedRealtime();
+                float previousCoordinate = moveRangePanDirection != 0
+                        ? moveRangeCurrentPan : moveRangeCurrentPitch;
+                moveRangeCurrentPan = GimbalRangePlan.nextPan(moveRangeCurrentPan,
+                        moveRangeLastYaw, angle.yaw);
+                moveRangeLastYaw = angle.yaw;
+                moveRangeCurrentPitch = angle.pitch;
+                if (moveRangeCurrentPan < GimbalRangePlan.PAN_MIN
+                        || moveRangeCurrentPan > GimbalRangePlan.PAN_MAX
+                        || moveRangeCurrentPitch < GimbalRangePlan.PITCH_MIN
+                        || moveRangeCurrentPitch > GimbalRangePlan.PITCH_MAX) {
+                    logAngle("MOVE OUTSIDE PUBLISHED RANGE", angle,
+                            "pan=" + fmt(moveRangeCurrentPan));
+                    abortMoveRangeTest("readback вышел за рабочий диапазон производителя");
+                    return;
+                }
+                float coordinate = moveRangePanDirection != 0
+                        ? moveRangeCurrentPan : moveRangeCurrentPitch;
+                float progress = (coordinate - previousCoordinate)
+                        * (moveRangePanDirection != 0
+                        ? moveRangePanDirection : moveRangePitchDirection);
+                if (progress > 0.05f) moveRangeLastProgressAt = now;
+                else if (progress < -0.25f) {
+                    abortMoveRangeTest("MOVE пошёл не в ожидаемом направлении");
+                    return;
+                }
+                if (now - moveRangeLastProgressAt > MOVE_RANGE_STALL_TIMEOUT_MS) {
+                    abortMoveRangeTest("нет измеримого продвижения; возможен предел или блокировка");
+                    return;
+                }
+                if (now - moveRangeLastLogAt >= 1000L) {
+                    moveRangeLastLogAt = now;
+                    appendLog("MOVE SAMPLE", String.format(Locale.US,
+                            "leg=%s pan=%.2f pitch=%.2f yaw=%s grf=%d raw=%s",
+                            moveRangeLegName, moveRangeCurrentPan, moveRangeCurrentPitch,
+                            fmt(angle.yaw), angle.grf,
+                            angle.rawHex == null ? "<unavailable>" : angle.rawHex));
+                }
+                boolean reached = moveRangePanDirection > 0
+                        ? moveRangeCurrentPan >= moveRangeTargetPan
+                        : moveRangePanDirection < 0
+                        ? moveRangeCurrentPan <= moveRangeTargetPan
+                        : moveRangePitchDirection > 0
+                        ? moveRangeCurrentPitch >= moveRangeTargetPitch
+                        : moveRangeCurrentPitch <= moveRangeTargetPitch;
+                if (reached) {
+                    appendLog("MOVE GUARD REACHED", String.format(Locale.US,
+                            "%s pan=%.2f pitch=%.2f", moveRangeLegName,
+                            moveRangeCurrentPan, moveRangeCurrentPitch));
+                    stopMoveRangeLegAndVerify();
+                    return;
+                }
+                angleTestHandler.postDelayed(new Runnable() {
+                    @Override public void run() { pollMoveRangeAngle(); }
+                }, MOVE_RANGE_POLL_INTERVAL_MS);
+            }
+            @Override public void onError(String message) {
+                if (!moveRangeRunning || !moveRangeDriving) return;
+                appendLog("MOVE GET_ANGLE", "ERROR=" + message);
+                abortMoveRangeTest("ошибка/таймаут GET_ANGLE при MOVE: " + message);
+            }
+        });
+    }
+
+    private void stopMoveRangeLegAndVerify() {
+        if (!moveRangeRunning) return;
+        moveRangeDriving = false;
+        angleTestHandler.removeCallbacks(moveRangeCommand);
+        app.camera().gimbalStop();
+        moveRangeFinalReadAttempts = 0;
+        angleTestHandler.postDelayed(new Runnable() {
+            @Override public void run() { readMoveRangeStoppedPose(); }
+        }, MOVE_RANGE_SETTLE_MS);
+    }
+
+    private void readMoveRangeStoppedPose() {
+        if (!moveRangeRunning) return;
+        app.camera().fetchGimbalAngle(new CameraClient.Callback<CameraClient.GimbalAngle>() {
+            @Override public void onResult(CameraClient.GimbalAngle angle) {
+                if (!moveRangeRunning) return;
+                logAngle("MOVE LEG STOP READBACK", angle, moveRangeLegName);
+                if (angle == null || angle.responseCode != ProtoCodes.RESPONSE_OK
+                        || angle.yaw == null || angle.pitch == null || angle.grf == null) {
+                    abortMoveRangeTest("неполный финальный GET_ANGLE после MOVE");
+                    return;
+                }
+                if (angle.grf != 0 && moveRangeFinalReadAttempts++ < 3) {
+                    angleTestHandler.postDelayed(new Runnable() {
+                        @Override public void run() { readMoveRangeStoppedPose(); }
+                    }, 350L);
+                    return;
+                }
+                if (angle.grf != 0) {
+                    abortMoveRangeTest("после остановки GET_ANGLE не подтвердил grf=0");
+                    return;
+                }
+                moveRangeCurrentPan = GimbalRangePlan.nextPan(moveRangeCurrentPan,
+                        moveRangeLastYaw, angle.yaw);
+                moveRangeLastYaw = angle.yaw;
+                moveRangeCurrentPitch = angle.pitch;
+                if (moveRangeCurrentPan < GimbalRangePlan.PAN_MIN
+                        || moveRangeCurrentPan > GimbalRangePlan.PAN_MAX
+                        || moveRangeCurrentPitch < GimbalRangePlan.PITCH_MIN
+                        || moveRangeCurrentPitch > GimbalRangePlan.PITCH_MAX) {
+                    abortMoveRangeTest("остановленный readback вне рабочего диапазона производителя");
+                    return;
+                }
+                boolean edgeLeg = (moveRangeLegIndex & 1) == 0;
+                double error = edgeLeg
+                        ? Math.hypot(moveRangeCurrentPan - moveRangeTargetPan,
+                                moveRangeCurrentPitch - moveRangeTargetPitch)
+                        : Math.hypot(moveRangeCurrentPan - moveRangeStartPan,
+                                moveRangeCurrentPitch - moveRangeStartPitch);
+                appendLog(edgeLeg ? "MOVE EDGE RESULT" : "MOVE RETURN RESULT",
+                        String.format(Locale.US,
+                                "leg=%s pan=%.2f pitch=%.2f error=%.2f° result=%s%s",
+                                moveRangeLegName, moveRangeCurrentPan, moveRangeCurrentPitch,
+                                error, error <= (edgeLeg ? MOVE_RANGE_MAX_FINAL_ERROR_DEG
+                                        : ANGLE_TEST_MAX_READBACK_ERROR_DEG) ? "PASS" : "FAIL",
+                                edgeLeg ? " marginPanMin="
+                                        + fmt(moveRangeCurrentPan - GimbalRangePlan.PAN_MIN)
+                                        + " marginPanMax="
+                                        + fmt(GimbalRangePlan.PAN_MAX - moveRangeCurrentPan)
+                                        + " marginPitchMin="
+                                        + fmt(moveRangeCurrentPitch - GimbalRangePlan.PITCH_MIN)
+                                        + " marginPitchMax="
+                                        + fmt(GimbalRangePlan.PITCH_MAX - moveRangeCurrentPitch)
+                                        : ""));
+                double allowed = edgeLeg ? MOVE_RANGE_MAX_FINAL_ERROR_DEG
+                        : ANGLE_TEST_MAX_READBACK_ERROR_DEG;
+                if (error > allowed) {
+                    abortMoveRangeTest(edgeLeg
+                            ? "остановка не попала в целевое окно у рабочей границы"
+                            : "возврат к исходной позе вне допуска");
+                    return;
+                }
+                moveRangeLegIndex++;
+                beginMoveRangeLeg();
+            }
+            @Override public void onError(String message) {
+                if (!moveRangeRunning) return;
+                appendLog("MOVE stop readback", "ERROR=" + message);
+                abortMoveRangeTest("ошибка финального GET_ANGLE: " + message);
+            }
+        });
+    }
+
+    private void abortMoveRangeTest(String reason) {
+        if (!moveRangeRunning) return;
+        moveRangeRunning = false;
+        moveRangeDriving = false;
+        angleTestHandler.removeCallbacks(moveRangeCommand);
+        app.camera().gimbalStop();
+        appendLog("MOVE TEST ABORT", reason);
+        showStatus(reason);
+        moveRangeStop.setEnabled(false);
+        angleTestHandler.postDelayed(new Runnable() {
+            @Override public void run() {
+                app.camera().fetchGimbalAngle(new CameraClient.Callback<CameraClient.GimbalAngle>() {
+                    @Override public void onResult(CameraClient.GimbalAngle angle) {
+                        logAngle("MOVE POSE AFTER ABORT", angle, "manual recovery may be required");
+                        finishMoveRangeControls();
+                    }
+                    @Override public void onError(String message) {
+                        appendLog("MOVE POSE AFTER ABORT", "ERROR=" + message);
+                        finishMoveRangeControls();
+                    }
+                });
+            }
+        }, MOVE_RANGE_SETTLE_MS);
+    }
+
+    private void finishMoveRangeTest(String result) {
+        moveRangeRunning = false;
+        moveRangeDriving = false;
+        angleTestHandler.removeCallbacks(moveRangeCommand);
+        app.camera().gimbalStop();
+        appendLog("MOVE RANGE TEST END", result);
+        showStatus(result);
+        finishMoveRangeControls();
+    }
+
+    private void finishMoveRangeControls() {
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        setTestControlsEnabled(true);
+        angleTestStart.setEnabled(true);
+        angleTestStop.setEnabled(false);
+        moveRangeStop.setEnabled(false);
     }
 
     private void confirmAndStartAngleTest() {
@@ -611,6 +1004,7 @@ public final class CameraOptionsActivity extends Activity {
         applyPhoto.setEnabled(enabled);
         readAngle.setEnabled(enabled);
         setAngle.setEnabled(enabled);
+        moveRangeStart.setEnabled(enabled);
     }
 
     private void logAngle(String label, CameraClient.GimbalAngle angle, String details) {
@@ -653,9 +1047,22 @@ public final class CameraOptionsActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        if (moveRangeRunning) {
+            abortMoveRangeTest("приложение ушло в фон: MOVE остановлен; проверьте позу и при необходимости верните камеру вручную");
+        }
+        super.onPause();
+    }
+
+    @Override
     protected void onDestroy() {
         if (angleTestRunning) {
             stopAngleTest(getString(R.string.camera_lab_angle_test_interrupted));
+        }
+        if (moveRangeRunning) {
+            moveRangeRunning = false;
+            moveRangeDriving = false;
+            app.camera().gimbalStop();
         }
         angleTestHandler.removeCallbacksAndMessages(null);
         super.onDestroy();
