@@ -3,7 +3,6 @@ package com.panoluna.app.camera;
 import android.os.Handler;
 import android.os.Looper;
 
-import com.panoluna.app.BuildConfig;
 import com.panoluna.app.data.Settings;
 import com.panoluna.app.proto.ProtoCodes;
 
@@ -20,9 +19,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * - **Режим фото**: обычный одиночный кадр PHOTO_SINGLE (0).
  * - **Параметры изображения** можно отдельно прочитать/изменить на экране лабораторных проб;
  *   сам планировщик не переключает их и использует текущие настройки камеры.
- * - **Поворот гимбала**: GIMBAL_CONTROL/MOVE — непрерывный вектор скорости; в обычной сборке
- *   достижение позиции оценивается по времени, а ANGLE_FEEDBACK сборки может отдельно
- *   подтвердить позицию через GET_ANGLE.
+ * - **Поворот гимбала**: каждая точка задаётся абсолютными Pan/Pitch, отправляется одним
+ *   SET_ANGLE и подтверждается последовательными GET_ANGLE до съёмки.
  *
  * Порядок важен: TAKE_PICTURE отвечает, когда камера **приняла** кадр, а не когда записала
  * файл. Сделать следующий фото раньше записи предыдущего — значит потерять кадр, поэтому
@@ -96,7 +94,7 @@ public final class PanoShooter {
         return s == State.RUNNING || s == State.PAUSED;
     }
 
-    /** Гимбал: нужен экранному логу для отладочных строк о векторах. */
+    /** Гимбал: нужен экранному логу для отладочных строк об абсолютных углах. */
     public Gimbal gimbal() {
         return gimbal;
     }
@@ -112,17 +110,13 @@ public final class PanoShooter {
         this.lastError = null;
         pauseRequested.set(false);
         stopRequested.set(false);
-        gimbal.resetPosition(0f, 0f);
         setState(State.RUNNING);
-        log("Панорама из " + plan.size() + " кадров");
-        if (BuildConfig.ANGLE_FEEDBACK) {
-            log("Эксперимент: MOVE + GET_ANGLE; нижний ряд ±"
-                    + PanoPlan.LOWER_ROW_TILT_TOLERANCE_DEG + "° + запас измерения ±"
-                    + PanoPlan.LOWER_ROW_TILT_MEASUREMENT_MARGIN_DEG
-                    + "°; прочие точки ±1,25°");
-        } else {
-            log("GET_ANGLE отключён: положение оценивается по времени MOVE; возможны кадры с ошибкой угла");
-        }
+        log("Панорама из " + plan.size() + " кадров: ряды 6/7/7/6 плюс зенит");
+        log("Каждая точка — абсолютный SET_ANGLE, подтверждённый GET_ANGLE до кадра; Pan "
+                + PanoPlan.PAN_MIN_DEG + "…" + PanoPlan.PAN_MAX_DEG
+                + "°, Pitch −55,5/−18,5/+18,5/+55,5° (отступ 1,5° от опубликованных пределов);"
+                + " незакрытый надир ≈"
+                + String.format(java.util.Locale.US, "%.2f", PanoPlan.nadirGapDegrees()) + "°");
         worker.execute(new Runnable() {
             @Override
             public void run() {
@@ -141,13 +135,16 @@ public final class PanoShooter {
         });
     }
 
-    /** Пауза: гимбал останавливается сразу, съёмка возобновляется после кадра. */
+    /**
+     * Пауза запрашивается кооперативно: уже отправленный SET_ANGLE доезжает до цели и
+     * подтверждается GET_ANGLE, после чего поток останавливается перед следующим кадром.
+     * Прерывать движение вектором STOP нельзя — тогда поза осталась бы непроверенной.
+     */
     public void pause() {
         if (state == State.RUNNING) {
             pauseRequested.set(true);
-            gimbal.stop(camera);
             setState(State.PAUSED);
-            log("Пауза");
+            log("Пауза запрошена; текущий SET_ANGLE доедет до цели, затем серия остановится");
         }
     }
 
@@ -228,27 +225,39 @@ public final class PanoShooter {
         // поступают. Отдельная проверка первого видеокадра проверяется на экране предпросмотра.
         log("Ожидание прогрева live-stream перед движением");
         sleep(1500L);
-        // ДЕТЕРМИНИРОВАННАЯ СТАРТОВАЯ ТОЧКА.
-        // Камера не отдаёт позицию гимбала, поэтому после прошлой съёмки он стоит
-        // где остался, а план считает его за 0 — отсюда «начинает не с того места»
-        // и упор в предел с пропуском кадров. BACK_CENTER возвращает к физическому
-        // нулю по данным прошивки (действие 2, замер apatassini), от него план отсчитывается
-        // корректно. Ждём: возврат механический, ему нужно время доехать.
-        log("Возвращаю гимбал в физический ноль");
+        // БЕЗОПАСНАЯ СТАРТОВАЯ ПОЗА.
+        // План больше не отсчитывается от нуля: каждая точка — абсолютный угол SET_ANGLE,
+        // поэтому поза после прошлой съёмки не влияет на геометрию. BACK_CENTER оставлен как
+        // предсказуемое исходное положение (гимбал не висит у предела) и как первая проверка
+        // канала обратной связи: сразу читаем GET_ANGLE и пишем фактические yaw/pitch в лог.
+        log("Возвращаю гимбал в центр перед первым абсолютным углом");
         camera.gimbalAction(ProtoCodes.GimbalAction.BACK_CENTER,
                 new CameraClient.Callback<Boolean>() {
                     @Override
                     public void onResult(Boolean value) {
-                        log("Гимбал в нуле");
+                        log("Команда центрирования принята");
                     }
 
                     @Override
                     public void onError(String message) {
-                        log("Ноль гимбала не подтверждён: " + message);
+                        log("Центрирование не подтверждено: " + message);
                     }
                 });
         sleep(3500L);
-        gimbal.resetPosition(0f, 0f);
+        try {
+            CameraClient.GimbalAngle start = camera.fetchGimbalAngleBlocking(1800L);
+            if (start.yaw == null || start.pitch == null || start.grf == null) {
+                log("Стартовый GET_ANGLE неполный: продолжаю, первая точка сама проверит датчик");
+            } else {
+                log(String.format(java.util.Locale.US,
+                        "Стартовая поза: yaw %.2f° pitch %.2f° grf=%d (Pan %.2f°)",
+                        start.yaw, start.pitch, start.grf,
+                        GimbalRangePlan.panFromYaw(start.yaw)));
+                gimbal.resetPosition(start.yaw, start.pitch);
+            }
+        } catch (Exception readError) {
+            log("Стартовый GET_ANGLE не прочитан: " + readError);
+        }
         while (cursor < shots.size()) {
             if (stopRequested.get()) {
                 setState(State.STOPPED);
@@ -293,7 +302,7 @@ public final class PanoShooter {
             // ОДНОВРЕМЕННО с записью предыдущего кадра.
             if (!positioned) {
                 boolean reached = moveTo(shot);
-                if (BuildConfig.ANGLE_FEEDBACK && !reached) {
+                if (!reached) {
                     setState(State.ERROR);
                     publishError("Кадр " + (cursor + 1) + " не снят: фактический угол "
                             + "не достиг точки " + shot.label());
@@ -323,33 +332,40 @@ public final class PanoShooter {
             cursor++;
             publishProgress(cursor, shots.size());
 
-            // Обычный режим прячет движение к следующей точке в окно записи предыдущего кадра.
-            // Для угловой обратной связи сначала дожидаемся записи: частые GET_ANGLE во время
-            // записи могли конкурировать за ответы камеры и приводить к таймауту команды 226.
+            // Сначала дожидаемся записи предыдущего кадра, затем выполняем одну SET_ANGLE
+            // и сериализованные GET_ANGLE опросы, не конкурируя с capture-командами.
             boolean writeWaitedBeforeMove = false;
-            if (BuildConfig.ANGLE_FEEDBACK && cursor < shots.size()
-                    && !stopRequested.get() && !pauseRequested.get()) {
+            if (cursor < shots.size() && !stopRequested.get() && !pauseRequested.get()) {
                 awaitWrite(false);
                 writeWaitedBeforeMove = true;
             }
             if (cursor < shots.size() && !stopRequested.get() && !pauseRequested.get()) {
                 PanoPlan.Shot next = shots.get(cursor);
                 positioned = moveTo(next);
-                if (BuildConfig.ANGLE_FEEDBACK && !positioned) {
+                if (!positioned) {
                     if (!writeWaitedBeforeMove) {
                         awaitWrite(false);
                     }
+                    // «Стоп» сам гасит гимбал, поэтому неподтверждённый угол в этот момент —
+                    // ожидаемое следствие команды пользователя, а не сбой съёмки.
+                    if (stopRequested.get()) {
+                        setState(State.STOPPED);
+                        return;
+                    }
+                    if (pauseRequested.get()) {
+                        setState(State.PAUSED);
+                        return;
+                    }
                     setState(State.ERROR);
                     publishError("Остановлено до кадра " + (cursor + 1)
-                            + ": фактический угол не достиг точки " + next.label());
+                            + ": GET_ANGLE не подтвердил точку " + next.label());
                     return;
                 }
             }
-            // В обычном режиме ждём запись после движения. Угловой режим ждёт её до
-            // движения; после последнего кадра достаточно короткой проверки хвоста.
+            // Если был запрос остановки до движения — дождаться завершения записи.
             if (cursor < shots.size()) {
                 if (!writeWaitedBeforeMove) {
-                    awaitWrite(positioned);
+                    awaitWrite(false);
                 }
             } else {
                 awaitWriteTail();
@@ -394,20 +410,18 @@ public final class PanoShooter {
     }
 
     private boolean moveTo(final PanoPlan.Shot shot) {
-        log("Точка " + shot.label() + "  pan " + Math.round(shot.pan) + "  tilt "
-                + Math.round(shot.tilt));
-        if (shot.zenith && !BuildConfig.ANGLE_FEEDBACK) {
-            log("Зенит: движение по расчётной позиции, фактический угол не проверяется");
-        } else if (shot.zenith) {
-            log("Проверяю фактический угол зенита через GET_ANGLE");
-        }
+        float targetYaw = GimbalRangePlan.yawFromPan(shot.pan);
+        log(String.format(java.util.Locale.US,
+                "Точка %s: абсолютный Pan %.2f° (yaw SET_ANGLE %.2f°), pitch %.2f°%s",
+                shot.label(), shot.pan, targetYaw, shot.tilt,
+                shot.zenith ? " — зенит" : ""));
         final Object lock = new Object();
         final boolean[] reached = new boolean[1];
         final boolean[] completed = new boolean[1];
         // Не отправляем 118 непосредственно перед каждой точкой: объявление делается при
         // запуске/восстановлении потока, а отдельный эффект команды на активном стриме не
         // подтверждён автоматизированным тестом. См. docs/PROTOCOL.md.
-        // Режим проверки использует MOVE с обратной связью GET_ANGLE, обычный — dead reckoning.
+        // Одно абсолютное SET_ANGLE, затем последовательные опросы GET_ANGLE до подтверждения.
         final long moveStart = System.currentTimeMillis();
         Thread mover = new Thread(new Runnable() {
             @Override
@@ -422,20 +436,14 @@ public final class PanoShooter {
                         }
                     }
                 };
-                if (BuildConfig.ANGLE_FEEDBACK) {
-                    float tiltTolerance = shot.row == 0
-                            ? PanoPlan.LOWER_ROW_TILT_TOLERANCE_DEG : 1.25f;
-                    gimbal.driveToMeasured(shot.pan, shot.tilt, tiltTolerance,
-                            20_000L, camera, done);
-                } else {
-                    gimbal.driveTo(shot.pan, shot.tilt, 20_000L, camera, done);
-                }
+                gimbal.driveToAngleMeasured(shot.pan, shot.tilt,
+                        30_000L, camera, done);
             }
         }, "pano-move");
         synchronized (lock) {
             mover.start();
             try {
-                long waitUntil = System.currentTimeMillis() + 25_000L;
+                long waitUntil = System.currentTimeMillis() + 35_000L;
                 while (!completed[0]) {
                     long remaining = waitUntil - System.currentTimeMillis();
                     if (remaining <= 0L) {
@@ -453,8 +461,7 @@ public final class PanoShooter {
         } else {
             log("Гимбал НЕ достиг точки " + shot.label() + " за " + moveMs + " мс");
         }
-        // Гимбал должен быть неподвижен в момент съёмки; контролируемый режим
-        // дополнительно требует, чтобы GET_ANGLE подтвердил допуск перед кадром.
+        // Дать механике успокоиться после двух подряд GET_ANGLE с grf=0 в допуске.
         sleep(350L);
         return reached[0];
     }

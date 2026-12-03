@@ -22,13 +22,26 @@ public final class GimbalRangePlan {
     private GimbalRangePlan() { }
 
     /**
-     * Convert GET_ANGLE yaw (signed, wrapped at ±180°) to the manufacturer's continuous Pan
-     * coordinate. The surveyed inaccessible yaw gap maps to the Pan wrap discontinuity.
+     * Convert the manufacturer's continuous Pan coordinate (-57...235) to the signed yaw used
+     * by SET_ANGLE and reported by GET_ANGLE. Pan above 180 degrees wraps to a negative yaw,
+     * so the plan can address the full published Pan span with one absolute command.
+     */
+    public static float yawFromPan(float pan) {
+        if (pan < PAN_MIN || pan > PAN_MAX) {
+            throw new IllegalArgumentException("Pan outside manufacturer range");
+        }
+        return pan > 180f ? pan - 360f : pan;
+    }
+
+    /**
+     * Convert GET_ANGLE yaw (signed, wrapped at ±180°) back to the manufacturer's continuous
+     * Pan coordinate. The yaw interval -125...-57 has no Pan counterpart: it is the surveyed
+     * inaccessible wrap gap of the Pan axis, so it is rejected instead of being guessed.
      */
     public static float panFromYaw(float yaw) {
         if (yaw < -180f || yaw > 180f) throw new IllegalArgumentException("yaw outside signed range");
-        if (yaw <= -125f) return yaw + 360f;
-        if (yaw >= -57f) return yaw;
+        if (yaw <= PAN_MAX - 360f) return yaw + 360f;
+        if (yaw >= PAN_MIN) return yaw;
         throw new IllegalArgumentException("yaw is inside the surveyed unreachable wrap gap");
     }
 

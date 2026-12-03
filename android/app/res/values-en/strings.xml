@@ -87,10 +87,6 @@
     <string name="pano_start_failed">Start failed</string>
     <string name="pano_start">Start panorama</string>
     <string name="pano_download">Download photos to phone</string>
-    <string name="pano_plan_26">26 frames (4×6 + 2 overlap shots)</string>
-    <string name="pano_plan_18">18 frames (3×6)</string>
-    <string name="pano_plan_12">12 frames (3×4)</string>
-    <string name="pano_plan_36">36 frames (6×6)</string>
 
     <!-- Experimental camera settings; community-tested on a different firmware. -->
     <string name="camera_lab_title">Camera parameters · experiment</string>

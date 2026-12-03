@@ -161,12 +161,16 @@ public final class ProtoCodes {
 
     /** Действия гимбала в поле 1 GIMBAL_CONTROL, проверенные на Luna Ultra. */
     public static final class GimbalAction {
+        /** Вектор скорости: в плане панорамы не используется, остался для диагностики границ. */
         public static final int MOVE = 1;
         public static final int BACK_CENTER = 2;
-        /** Абсолютный угол; только для отдельного ручного эксперимента на камере. */
+        /** Абсолютный угол: рабочий способ перемещения в плане панорамы из 27 кадров. */
         public static final int SET_ANGLE = 5;
         public static final int SELFIE_TOGGLE = 3;
-        /** GET_ANGLE из открытой схемы; поддержку проверяем отдельно для каждой прошивки. */
+        /**
+         * GET_ANGLE из открытой схемы: единственный источник фактической позы. Поддержку
+         * проверяем отдельно для каждой прошивки; на 1.2.7 readback подтверждён в центре.
+         */
         public static final int GET_ANGLE = 6;
     }
 

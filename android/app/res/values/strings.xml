@@ -87,10 +87,6 @@
     <string name="pano_start_failed">Старт не выполнен</string>
     <string name="pano_start">Начать панораму</string>
     <string name="pano_download">Скачать фото на телефон</string>
-    <string name="pano_plan_26">26 кадров (4×6 + 2 кадра перекрытия)</string>
-    <string name="pano_plan_18">18 кадров (3×6)</string>
-    <string name="pano_plan_12">12 кадров (3×4)</string>
-    <string name="pano_plan_36">36 кадров (6×6)</string>
 
     <!-- Эксперименты параметров камеры; значения проверялись сообществом на другой версии прошивки. -->
     <string name="camera_lab_title">Параметры камеры · эксперимент</string>

@@ -257,16 +257,9 @@ public final class PanoramaActivity extends Activity {
         stopButton = findViewById(R.id.btn_stop);
 
         app.shooter().setListener(shooterListener);
-        // Отладочная строка о первом векторе движения: если камера стоит, видно,
-        // дошли ли команды до гимбала и с какими значениями.
+        // Отладочная строка о каждой абсолютной цели: видно отправленный SET_ANGLE и
+        // фактические yaw/pitch из GET_ANGLE — если камера стоит, причина сразу в логе.
         app.shooter().gimbal().setLogListener(new com.panoluna.app.camera.Gimbal.LogListener() {
-            @Override
-            public void onGimbalCommand(final int panPercent, final int tiltPercent,
-                                        final int panDegPerSec, final int tiltDegPerSec) {
-                log("Вектор гимбала: pan " + panPercent + " tilt " + tiltPercent
-                        + " (расчёт " + panDegPerSec + "/" + tiltDegPerSec + " °/с)");
-            }
-
             @Override
             public void onGimbalAngle(final String message) {
                 log(message);

@@ -140,11 +140,8 @@ import sys
 source, target = sys.argv[1:]
 text = open(source, encoding="utf-8").read()
 debug = os.environ.get("PANOLUNA_DEBUG", "false").lower() in ("1", "true", "yes")
-angle_feedback = os.environ.get("PANOLUNA_ANGLE_FEEDBACK", "false").lower() in ("1", "true", "yes")
 text = text.replace("public static final boolean DEBUG = false;",
                     "public static final boolean DEBUG = " + str(debug).lower() + ";")
-text = text.replace("public static final boolean ANGLE_FEEDBACK = false;",
-                    "public static final boolean ANGLE_FEEDBACK = " + str(angle_feedback).lower() + ";")
 open(target, "w", encoding="utf-8").write(text)
 PY
 find "$APP/java" -name '*.java' ! -name 'BuildConfig.java' > "$OUT/sources.txt"

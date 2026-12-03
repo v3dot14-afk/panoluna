@@ -124,67 +124,88 @@ public final class Smoke {
         check(ProtoCodes.SET_ACCESS_CAMERA_FILE_STATE == 118,
                 "код SET_ACCESS_CAMERA_FILE_STATE = 118");
 
-        // 7. План из 26 кадров: базовые 4x6 плюс по одной точке в рядах 2 и 3 у стыка
-        // (−57…+235°), а не по кругу 0…360°: гимбал физически не совершает поворот на 235°
-        // и прежний план упирался в ограничитель уже на четвёртом кадре.
-        PanoPlan plan = PanoPlan.shot26();
-        check(plan.size() == 26, "26 кадров");
-        check(plan.getRows() == 4 && plan.getColumns() == 6, "4x6");
-        check(Math.abs(plan.getPanStep() - 58.4f) < 0.01f,
-                "pan step соответствует полному физическому ходу 58.4°");
-        check(plan.getOverlapPercent() == 25,
-                "перекрытие рассчитано по фактическому шагу и FOV (25%)");
-        float[] tilts = new float[4];
-        for (PanoPlan.Shot s : plan.shots()) tilts[s.row] = s.tilt;
-        // Наклон от −58,9° до +58,9°: каждый ряд охватывает ±31,15°, поэтому нижний ряд
-        // доходит до −90° (надир), верхний — до +90° (зенит): сфера покрыта целиком.
-        check(Math.abs(tilts[0] - (-58.9f)) < 0.1f && Math.abs(tilts[3] - 58.9f) < 0.1f,
-                "tilt -58.9..+58.9 (зенит и надир покрыты)");
-        check(Math.abs(tilts[0] - 31.15f + 90f) < 0.2f,
-                "нижний ряд доходит до надира");
-        // Змейка: второй ряд проходит точки в обратном порядке, начиная с верхнего предела хода.
-        PanoPlan.Shot row2first = plan.shots().get(6);
-        check(Math.abs(row2first.pan - PanoPlan.PAN_MAX_DEG) < 0.001f,
-                "змейка строка 2 pan=" + PanoPlan.PAN_MAX_DEG);
-        check(plan.shots().get(11).row == 1 && plan.shots().get(11).column == -1
-                        && Math.abs(plan.shots().get(11).pan - (-27.8f)) < 0.1f,
-                "дополнительный кадр R2 у края стыка");
-        check(plan.shots().get(14).row == 2 && plan.shots().get(14).column == -1
-                        && Math.abs(plan.shots().get(14).pan - (-27.8f)) < 0.1f,
-                "дополнительный кадр R3 у края стыка");
-        // Все точки плана должны находиться в пределах физического хода гимбала.
-        boolean allInside = true;
-        for (PanoPlan.Shot s2 : plan.shots()) {
-            if (s2.pan < PanoPlan.PAN_MIN_DEG - 0.001f || s2.pan > PanoPlan.PAN_MAX_DEG + 0.001f) {
-                allInside = false;
-            }
-        }
-        check(allInside, "все pan внутри хода гимбала");
-        // Охват сектора с учётом поля зрения должен составлять полный круг 360°.
-        check((PanoPlan.PAN_MAX_DEG - PanoPlan.PAN_MIN_DEG) + 77.7f >= 360f,
-                "охват хода + FOV покрывает 360°");
-
-        // 8. План 27 кадров: прежние 26 точек плюс центральный кадр, направленный прямо вверх.
+        // 7. Полный план: 6 + 7 + 7 + 6 горизонтальных кадров, затем зенит.
         PanoPlan plan27 = PanoPlan.shot27();
-        check(plan27.size() == 27, "27 кадров с зенитной точкой");
-        PanoPlan.Shot zenith = plan27.shots().get(26);
-        check(zenith.index == 26 && zenith.zenith && zenith.row == 4,
-                "зенитный кадр последний в последовательности");
-        boolean sameFirst26 = true;
-        for (int i = 0; i < 26; i++) {
-            PanoPlan.Shot oldShot = plan.shots().get(i);
-            PanoPlan.Shot newShot = plan27.shots().get(i);
-            if (oldShot.row != newShot.row || oldShot.column != newShot.column
-                    || Math.abs(oldShot.pan - newShot.pan) > 0.001f
-                    || Math.abs(oldShot.tilt - newShot.tilt) > 0.001f) {
-                sameFirst26 = false;
+        check(Math.abs(PanoPlan.EDGE_INSET_DEG - 1.5f) < 0.001f,
+                "отступ внутрь опубликованных пределов равен 1,5°");
+        check(plan27.size() == 27 && plan27.getRows() == 4 && plan27.getColumns() == 7,
+                "производственный план 27 кадров, четыре ряда, максимум семь кадров");
+        int[] rowCounts = new int[4];
+        float[] rowTilts = new float[4];
+        boolean allInsideWorkingLimits = true;
+        for (PanoPlan.Shot shot : plan27.shots()) {
+            if (!shot.zenith) {
+                rowCounts[shot.row]++;
+                rowTilts[shot.row] = shot.tilt;
+                if (shot.pan < PanoPlan.PAN_MIN_DEG - 0.001f
+                        || shot.pan > PanoPlan.PAN_MAX_DEG + 0.001f
+                        || shot.tilt < -57f || shot.tilt > 120f) {
+                    allInsideWorkingLimits = false;
+                }
             }
         }
-        check(sameFirst26, "первые 26 точек и порядок не изменены");
-        check(Math.abs(zenith.pan - 59.8f) < 0.1f && Math.abs(zenith.tilt - 90f) < 0.001f,
-                "зенитный кадр: центральный pan и pitch +90°");
-        check(Math.abs(PanoPlan.LOWER_ROW_TILT_EFFECTIVE_TOLERANCE_DEG - 3.25f) < 0.001f,
-                "допуск нижнего ряда 3° с запасом измерения 0,25°");
+        check(rowCounts[0] == 6 && rowCounts[1] == 7 && rowCounts[2] == 7 && rowCounts[3] == 6,
+                "строки содержат 6/7/7/6 кадров");
+        check(allInsideWorkingLimits, "все абсолютные цели внутри рабочего контура производителя");
+        check(Math.abs(PanoPlan.PAN_MIN_DEG - (-55.5f)) < 0.001f
+                        && Math.abs(PanoPlan.PAN_MAX_DEG - 233.5f) < 0.001f,
+                "Pan отстоит на 1,5° от каждого опубликованного края");
+        check(Math.abs(rowTilts[0] + 55.5f) < 0.001f
+                        && Math.abs(rowTilts[1] + 18.5f) < 0.001f
+                        && Math.abs(rowTilts[2] - 18.5f) < 0.001f
+                        && Math.abs(rowTilts[3] - 55.5f) < 0.001f,
+                "четыре вертикальные полосы равномерны и симметричны");
+        PanoPlan.Shot row2First = plan27.shots().get(6);
+        PanoPlan.Shot row2Last = plan27.shots().get(12);
+        PanoPlan.Shot row3First = plan27.shots().get(13);
+        PanoPlan.Shot row3Last = plan27.shots().get(19);
+        check(Math.abs(row2First.pan - PanoPlan.PAN_MAX_DEG) < 0.001f
+                        && Math.abs(row2Last.pan - PanoPlan.PAN_MIN_DEG) < 0.001f
+                        && Math.abs(row3First.pan - PanoPlan.PAN_MIN_DEG) < 0.001f
+                        && Math.abs(row3Last.pan - PanoPlan.PAN_MAX_DEG) < 0.001f,
+                "кадр 1 и 7 средней строки достигают guarded Pan краёв в змейке");
+        boolean uniformMiddleRows = true;
+        for (int row = 1; row <= 2; row++) {
+            float expectedGap = (PanoPlan.PAN_MAX_DEG - PanoPlan.PAN_MIN_DEG) / 6f;
+            float previous = Float.NaN;
+            for (PanoPlan.Shot shot : plan27.shots()) {
+                if (shot.row != row) continue;
+                if (!Float.isNaN(previous)
+                        && Math.abs(Math.abs(shot.pan - previous) - expectedGap) > 0.002f) {
+                    uniformMiddleRows = false;
+                }
+                previous = shot.pan;
+            }
+        }
+        check(uniformMiddleRows, "пять промежуточных точек равномерно распределены между краями");
+        check(plan27.getOverlapPercent() == 26,
+                "минимальное расчётное перекрытие горизонтальной сетки около 26%");
+        PanoPlan.Shot zenith = plan27.shots().get(26);
+        check(zenith.index == 26 && zenith.zenith && zenith.row == 4
+                        && Math.abs(zenith.pan - 89f) < 0.001f && Math.abs(zenith.tilt - 90f) < 0.001f,
+                "27-й кадр — центральная абсолютная цель зенита");
+        check(Math.abs(PanoPlan.nadirGapDegrees() - 3.35f) < 0.02f,
+                "нижний край изображения оставляет около 3,35° непокрытого надира");
+        check(Math.abs(com.panoluna.app.camera.GimbalRangePlan.yawFromPan(-55.5f) + 55.5f) < 0.001f
+                        && Math.abs(com.panoluna.app.camera.GimbalRangePlan.yawFromPan(233.5f)
+                        - (-126.5f)) < 0.001f
+                        && Math.abs(com.panoluna.app.camera.GimbalRangePlan.panFromYaw(-126.5f)
+                        - 233.5f) < 0.001f,
+                "крайние Pan-цели плана переходят в знаковый yaw SET_ANGLE через wrap");
+        boolean everyPanIsAbsoluteTarget = true;
+        for (PanoPlan.Shot shot : plan27.shots()) {
+            float yaw = com.panoluna.app.camera.GimbalRangePlan.yawFromPan(shot.pan);
+            if (Math.abs(com.panoluna.app.camera.GimbalRangePlan.panFromYaw(yaw) - shot.pan) > 0.001f) {
+                everyPanIsAbsoluteTarget = false;
+            }
+        }
+        check(everyPanIsAbsoluteTarget,
+                "все 27 целей плана обратимо переводятся в yaw SET_ANGLE и назад");
+        check(Math.abs(PanoPlan.ROW_PITCH_STEP_DEG - 37f) < 0.001f
+                        && Math.abs(PanoPlan.ZENITH_PITCH_DEG - 90f) < 0.001f
+                        && Math.abs(PanoPlan.YAW_PITCH_TOLERANCE_DEG - 1.25f) < 0.001f
+                        && PanoPlan.YAW_PITCH_REST_FALLBACK_DEG > PanoPlan.YAW_PITCH_TOLERANCE_DEG,
+                "допуски прибытия и вертикальный шаг заданы явно");
 
         // 9. Экспериментальный angle-test: только документированный диапазон, шаг ≤5°, возврат.
         float[] angleTargets = com.panoluna.app.camera.AngleTestPlan.targets(0f, 0f);
@@ -200,7 +221,7 @@ public final class Smoke {
                         && Math.abs(com.panoluna.app.camera.GimbalRangePlan.panFromYaw(-180f) - 180f) < 0.001f,
                 "manufacturer Pan range maps through signed GET yaw wrap");
         check(Math.abs(com.panoluna.app.camera.GimbalRangePlan.nextPan(179f, 179f, -179f) - 181f) < 0.001f,
-                "MOVE survey unwraps yaw crossing ±180°");
+                "опрос GET_ANGLE разворачивает yaw при переходе через ±180°");
         float[] surveyTargets = com.panoluna.app.camera.GimbalRangePlan.surveyTargets(0f, 0f);
         check(surveyTargets.length == 16
                         && Math.abs(surveyTargets[0] - (-52f)) < 0.001f

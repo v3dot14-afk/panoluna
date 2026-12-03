@@ -147,7 +147,20 @@ public final class CameraClient {
                 }, callback);
     }
 
-    /** Синхронно читает угол для замкнутого управления из рабочего потока гимбала. */
+    /**
+     * Синхронно отправляет один абсолютный SET_ANGLE и возвращает ответ камеры. Используется
+     * контроллером перемещения панорамы из рабочего потока; отдельного потока команд движения
+     * при этом нет, поэтому SET_ANGLE и GET_ANGLE никогда не конкурируют между собой.
+     */
+    public GimbalAngle setGimbalAngleBlocking(float roll, float pitch, float yaw,
+                                               long timeoutMs) throws Exception {
+        Ucd2.Frame frame = connection.request(ProtoCodes.GIMBAL_CONTROL,
+                Messages.gimbalSetAngle(roll, pitch, yaw), timeoutMs).get(timeoutMs + 500L,
+                java.util.concurrent.TimeUnit.MILLISECONDS);
+        return parseGimbalAngle(frame);
+    }
+
+    /** Синхронно читает фактический угол (GET_ANGLE) из рабочего потока панорамы. */
     public GimbalAngle fetchGimbalAngleBlocking(long timeoutMs) throws Exception {
         Ucd2.Frame frame = connection.request(ProtoCodes.GIMBAL_CONTROL,
                 Messages.gimbalGetAngle(), timeoutMs).get(timeoutMs + 500L,
