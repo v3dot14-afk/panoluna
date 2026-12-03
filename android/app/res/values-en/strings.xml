@@ -183,6 +183,12 @@
     <string name="settings_plan_row_4">Pitch · row 4 · 6 frames, °</string>
     <string name="settings_plan_limits">Allowed: Pan −55.5…233.5°; row Pitch −55.5…+89.9°. These stay at least 1.5° inside Insta360 published limits; +90° is reserved for the zenith frame. Enter row Pitch bottom-up in strictly increasing order.</string>
     <string name="settings_plan_zenith">Frame 27 · zenith +90° (fixed)</string>
+    <string name="settings_plan_coordinates_title">Frame coordinates (Pan / Pitch, °)</string>
+    <string name="settings_plan_coordinates_hint">Capture order. Pan uses a continuous scale; values above 180° are converted to signed yaw for SET_ANGLE.</string>
+    <string name="settings_plan_coordinate_row">Row %1$d · frames %2$d–%3$d</string>
+    <string name="settings_plan_coordinate_zenith">Zenith · frame %1$d</string>
+    <string name="settings_plan_coordinate_frame">%1$02d: Pan %2$s°, Pitch %3$s°</string>
+    <string name="settings_plan_coordinates_invalid">Enter a valid Pan/Pitch layout to see frame coordinates.</string>
     <string name="settings_plan_save">Save layout</string>
     <string name="settings_plan_saved">Frame layout saved</string>
     <string name="settings_plan_invalid">Check Pan and Pitch: angles must stay within the manufacturer-safe limits and Pitch rows must increase from bottom to top.</string>

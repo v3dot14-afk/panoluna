@@ -36,6 +36,7 @@ public final class SettingsActivity extends Activity {
     private EditText panoPanMin;
     private EditText panoPanMax;
     private EditText[] panoRowPitches;
+    private TextView panoCoordinatePreview;
     private android.widget.Spinner themeSpinner;
     private android.widget.Spinner languageSpinner;
 
@@ -62,6 +63,7 @@ public final class SettingsActivity extends Activity {
                 findViewById(R.id.set_pano_pitch_row_3),
                 findViewById(R.id.set_pano_pitch_row_4)
         };
+        panoCoordinatePreview = findViewById(R.id.set_pano_coordinate_preview);
         themeSpinner = findViewById(R.id.set_theme_mode);
         languageSpinner = findViewById(R.id.set_language);
 
@@ -74,6 +76,27 @@ public final class SettingsActivity extends Activity {
         for (int i = 0; i < panoRowPitches.length; i++) {
             panoRowPitches[i].setText(formatAngle(savedPitches[i]));
         }
+        android.text.TextWatcher coordinateWatcher = new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable editable) {
+                updatePanoCoordinatePreview();
+            }
+        };
+        panoPanMin.addTextChangedListener(coordinateWatcher);
+        panoPanMax.addTextChangedListener(coordinateWatcher);
+        for (EditText pitchField : panoRowPitches) {
+            pitchField.addTextChangedListener(coordinateWatcher);
+        }
+        updatePanoCoordinatePreview();
+
         // Спиннер темы: порядок ровно как в strings/settings_theme_options:
         // 0 тёмная, 1 светлая, 2 как в системе. Значения Settings.THEME_* совпадают.
         android.widget.ArrayAdapter<CharSequence> themeAdapter =
@@ -232,6 +255,52 @@ public final class SettingsActivity extends Activity {
         }
         app.settings().setPanoDistribution(panMinValue, panMaxValue, pitches);
         return true;
+    }
+
+    /** Обновляет список координат по текущим значениям полей, строго в порядке съёмки. */
+    private void updatePanoCoordinatePreview() {
+        if (panoCoordinatePreview == null) return;
+
+        float panMinValue = parseAngle(panoPanMin.getText().toString());
+        float panMaxValue = parseAngle(panoPanMax.getText().toString());
+        float[] pitches = new float[panoRowPitches.length];
+        for (int i = 0; i < panoRowPitches.length; i++) {
+            pitches[i] = parseAngle(panoRowPitches[i].getText().toString());
+        }
+        if (!PanoPlan.isValidDistribution(panMinValue, panMaxValue, pitches)) {
+            panoCoordinatePreview.setText(R.string.settings_plan_coordinates_invalid);
+            return;
+        }
+
+        PanoPlan plan = PanoPlan.shot27(panMinValue, panMaxValue, pitches);
+        StringBuilder preview = new StringBuilder();
+        int currentRow = -1;
+        for (PanoPlan.Shot shot : plan.shots()) {
+            if (shot.zenith) {
+                if (preview.length() > 0) preview.append('\n');
+                preview.append(getString(R.string.settings_plan_coordinate_zenith,
+                        shot.index + 1)).append('\n');
+            } else if (shot.row != currentRow) {
+                if (preview.length() > 0) preview.append('\n');
+                int firstFrame = shot.index + 1;
+                int lastFrame = firstFrame + plan.getRowShotCount(shot.row) - 1;
+                preview.append(getString(R.string.settings_plan_coordinate_row,
+                        shot.row + 1, firstFrame, lastFrame)).append('\n');
+                currentRow = shot.row;
+            }
+            preview.append(getString(R.string.settings_plan_coordinate_frame,
+                    shot.index + 1, formatCoordinate(shot.pan), formatCoordinate(shot.tilt)))
+                    .append('\n');
+        }
+        if (preview.length() > 0) preview.setLength(preview.length() - 1);
+        panoCoordinatePreview.setText(preview.toString());
+    }
+
+    private String formatCoordinate(float value) {
+        if (Math.abs(value) < 0.005f) value = 0f;
+        android.os.LocaleList locales = getResources().getConfiguration().getLocales();
+        java.util.Locale locale = locales.isEmpty() ? java.util.Locale.getDefault() : locales.get(0);
+        return String.format(locale, "%+.2f", value).replace('-', '\u2212');
     }
 
     private static int parseInt(String value, int fallback) {

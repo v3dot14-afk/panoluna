@@ -326,6 +326,36 @@
                 android:text="@string/settings_plan_save"
                 android:textColor="?attr/pl_text"
                 android:textSize="12sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="@string/settings_plan_coordinates_title"
+                android:textColor="?attr/pl_text"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:text="@string/settings_plan_coordinates_hint"
+                android:textColor="?attr/pl_text_dim"
+                android:textSize="10sp" />
+
+            <TextView
+                android:id="@+id/set_pano_coordinate_preview"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:background="@drawable/bg_field"
+                android:fontFamily="monospace"
+                android:lineSpacingExtra="1dp"
+                android:padding="8dp"
+                android:text="@string/settings_plan_coordinates_invalid"
+                android:textColor="?attr/pl_text"
+                android:textSize="10sp" />
         </LinearLayout>
 
         <!-- Данные -->
