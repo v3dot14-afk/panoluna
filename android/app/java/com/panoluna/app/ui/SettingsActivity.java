@@ -5,16 +5,16 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
-import android.widget.Switch;
 import android.widget.TextView;
 
 import com.panoluna.app.BuildConfig;
 import com.panoluna.app.PanoLunaApp;
 import com.panoluna.app.R;
+import com.panoluna.app.camera.PanoPlan;
 import com.panoluna.app.data.Settings;
 
 /**
- * Настройки приложения: камера (IP/порт), гимбал и тема.
+ * Настройки приложения: адрес камеры, безопасная раскладка панорамы и внешний вид.
  * Сетевая пара Wi-Fi больше не сохраняется: подключение к сети камеры делается вручную.
  */
 public final class SettingsActivity extends Activity {
@@ -33,16 +33,15 @@ public final class SettingsActivity extends Activity {
     private EditText host;
     private EditText port;
     private EditText timeout;
-    private EditText panMin;
-    private EditText panMax;
-    private EditText tiltMin;
-    private EditText tiltMax;
-    private EditText scale;
+    private EditText panoPanMin;
+    private EditText panoPanMax;
+    private EditText[] panoRowPitches;
     private android.widget.Spinner themeSpinner;
     private android.widget.Spinner languageSpinner;
 
     /** Была ли тёмная тема применена: нужно для автоматического режима. */
     private boolean appliedDark;
+    private boolean clearingData;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -55,22 +54,26 @@ public final class SettingsActivity extends Activity {
         host = findViewById(R.id.set_host);
         port = findViewById(R.id.set_port);
         timeout = findViewById(R.id.set_timeout);
-        panMin = findViewById(R.id.set_pan_min);
-        panMax = findViewById(R.id.set_pan_max);
-        tiltMin = findViewById(R.id.set_tilt_min);
-        tiltMax = findViewById(R.id.set_tilt_max);
-        scale = findViewById(R.id.set_scale);
+        panoPanMin = findViewById(R.id.set_pano_pan_min);
+        panoPanMax = findViewById(R.id.set_pano_pan_max);
+        panoRowPitches = new EditText[]{
+                findViewById(R.id.set_pano_pitch_row_1),
+                findViewById(R.id.set_pano_pitch_row_2),
+                findViewById(R.id.set_pano_pitch_row_3),
+                findViewById(R.id.set_pano_pitch_row_4)
+        };
         themeSpinner = findViewById(R.id.set_theme_mode);
         languageSpinner = findViewById(R.id.set_language);
 
         host.setText(app.settings().getHost());
         port.setText(String.valueOf(app.settings().getPort()));
         timeout.setText(String.valueOf(app.settings().getRequestTimeoutMs()));
-        panMin.setText(String.valueOf(app.settings().getPanMin()));
-        panMax.setText(String.valueOf(app.settings().getPanMax()));
-        tiltMin.setText(String.valueOf(app.settings().getTiltMin()));
-        tiltMax.setText(String.valueOf(app.settings().getTiltMax()));
-        scale.setText(String.valueOf(app.settings().getPanScale()));
+        panoPanMin.setText(formatAngle(app.settings().getPanoPanMin()));
+        panoPanMax.setText(formatAngle(app.settings().getPanoPanMax()));
+        float[] savedPitches = app.settings().getPanoRowPitches();
+        for (int i = 0; i < panoRowPitches.length; i++) {
+            panoRowPitches[i].setText(formatAngle(savedPitches[i]));
+        }
         // Спиннер темы: порядок ровно как в strings/settings_theme_options:
         // 0 тёмная, 1 светлая, 2 как в системе. Значения Settings.THEME_* совпадают.
         android.widget.ArrayAdapter<CharSequence> themeAdapter =
@@ -125,12 +128,23 @@ public final class SettingsActivity extends Activity {
             }
         });
 
-        Button cameraLab = findViewById(R.id.set_camera_lab);
-        cameraLab.setOnClickListener(new View.OnClickListener() {
+        Button photoOptions = findViewById(R.id.set_camera_photo_options);
+        photoOptions.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
                 startActivity(new android.content.Intent(SettingsActivity.this,
                         CameraOptionsActivity.class));
+            }
+        });
+
+        Button savePano = findViewById(R.id.set_pano_save);
+        savePano.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                if (savePanoDistribution(true)) {
+                    android.widget.Toast.makeText(SettingsActivity.this,
+                            R.string.settings_plan_saved, android.widget.Toast.LENGTH_SHORT).show();
+                }
             }
         });
 
@@ -146,6 +160,7 @@ public final class SettingsActivity extends Activity {
                                     @Override
                                     public void onClick(android.content.DialogInterface dialog,
                                                         int which) {
+                                        clearingData = true;
                                         app.settings().clearAll();
                                         finish();
                                     }
@@ -162,19 +177,61 @@ public final class SettingsActivity extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
-        save();
+        if (!clearingData) save();
     }
 
     private void save() {
         app.settings().setHost(host.getText().toString());
         app.settings().setPort(parseInt(port.getText().toString(), 6666));
         app.settings().setRequestTimeoutMs(parseLong(timeout.getText().toString(), 6000L));
-        app.settings().setPanLimits(parseFloat(panMin.getText().toString(), -57f),
-                parseFloat(panMax.getText().toString(), 235f));
-        app.settings().setTiltLimits(parseFloat(tiltMin.getText().toString(), -57f),
-                parseFloat(tiltMax.getText().toString(), 120f));
-        app.settings().setAngularScale(parseFloat(scale.getText().toString(), 1f),
-                parseFloat(scale.getText().toString(), 1f));
+        // Сохраняем раскладку и при уходе со страницы, но только если все поля допустимы.
+        // При ошибке остаётся последняя корректная конфигурация, а не частичный набор углов.
+        savePanoDistribution(false);
+    }
+
+    private boolean savePanoDistribution(boolean showError) {
+        float panMinValue = parseAngle(panoPanMin.getText().toString());
+        float panMaxValue = parseAngle(panoPanMax.getText().toString());
+        float[] pitches = new float[panoRowPitches.length];
+        for (int i = 0; i < panoRowPitches.length; i++) {
+            pitches[i] = parseAngle(panoRowPitches[i].getText().toString());
+        }
+
+        boolean panMinValid = isFinite(panMinValue)
+                && panMinValue >= PanoPlan.MIN_EDITABLE_PAN_DEG
+                && panMinValue <= PanoPlan.MAX_EDITABLE_PAN_DEG
+                && panMinValue < panMaxValue;
+        boolean panMaxValid = isFinite(panMaxValue)
+                && panMaxValue >= PanoPlan.MIN_EDITABLE_PAN_DEG
+                && panMaxValue <= PanoPlan.MAX_EDITABLE_PAN_DEG
+                && panMinValue < panMaxValue;
+        panoPanMin.setError(panMinValid ? null : getString(R.string.settings_plan_invalid_value));
+        panoPanMax.setError(panMaxValid ? null : getString(R.string.settings_plan_invalid_value));
+
+        float previous = Float.NEGATIVE_INFINITY;
+        boolean pitchFieldsValid = true;
+        for (int i = 0; i < pitches.length; i++) {
+            float pitch = pitches[i];
+            boolean valid = isFinite(pitch)
+                    && pitch >= PanoPlan.MIN_EDITABLE_PITCH_DEG
+                    && pitch <= PanoPlan.MAX_EDITABLE_PITCH_DEG
+                    && pitch > previous;
+            panoRowPitches[i].setError(valid ? null :
+                    getString(R.string.settings_plan_invalid_value));
+            pitchFieldsValid &= valid;
+            previous = pitch;
+        }
+
+        if (!panMinValid || !panMaxValid || !pitchFieldsValid
+                || !PanoPlan.isValidDistribution(panMinValue, panMaxValue, pitches)) {
+            if (showError) {
+                android.widget.Toast.makeText(this, R.string.settings_plan_invalid,
+                        android.widget.Toast.LENGTH_LONG).show();
+            }
+            return false;
+        }
+        app.settings().setPanoDistribution(panMinValue, panMaxValue, pitches);
+        return true;
     }
 
     private static int parseInt(String value, int fallback) {
@@ -193,12 +250,20 @@ public final class SettingsActivity extends Activity {
         }
     }
 
-    private static float parseFloat(String value, float fallback) {
+    private static float parseAngle(String value) {
         try {
-            return Float.parseFloat(value.trim());
+            return Float.parseFloat(value.trim().replace(',', '.'));
         } catch (Exception e) {
-            return fallback;
+            return Float.NaN;
         }
+    }
+
+    private static boolean isFinite(float value) {
+        return !Float.isNaN(value) && !Float.isInfinite(value);
+    }
+
+    private static String formatAngle(float value) {
+        return String.format(java.util.Locale.US, "%.2f", value);
     }
 
     /**

@@ -62,6 +62,15 @@
     <string name="main_pano_resume">Resume</string>
     <string name="main_pano_stop">Stop</string>
     <string name="main_battery">Battery %1$d%%</string>
+
+    <string name="main_photo_options_description">Current shooting settings read from camera; tap to refresh</string>
+    <string name="main_photo_format">Format</string>
+    <string name="main_photo_wb">WB</string>
+    <string name="main_photo_color">Color</string>
+    <string name="main_photo_sharpness">Sharpness</string>
+    <string name="main_photo_zoom">Zoom</string>
+    <string name="main_photo_ev">EV</string>
+    <string name="main_photo_unknown">—</string>
     <string name="main_camera_settings">Camera settings</string>
     <string name="main_gallery">Gallery</string>
     <string name="main_app_settings">App settings</string>
@@ -88,43 +97,17 @@
     <string name="pano_start">Start panorama</string>
     <string name="pano_download">Download photos to phone</string>
 
-    <!-- Experimental camera settings; community-tested on a different firmware. -->
-    <string name="camera_lab_title">Camera parameters · experiment</string>
-    <string name="camera_lab_note">Switch the camera to ordinary Photo mode and stop panorama first. Test one change at a time; these values are not verified on every firmware.</string>
+    <!-- Camera photo settings that can be read and applied. -->
     <string name="camera_lab_format">Photo size / aspect</string>
     <string name="camera_lab_white_balance">White balance</string>
     <string name="camera_lab_color">Color profile</string>
     <string name="camera_lab_sharpness">Sharpness</string>
     <string name="camera_lab_zoom">Zoom</string>
     <string name="camera_lab_ev">Exposure compensation</string>
-    <string name="camera_lab_read">Read camera settings</string>
-    <string name="camera_lab_apply">Write selected parameters</string>
-    <string name="camera_lab_gimbal_title">SET_ANGLE · separate test</string>
-    <string name="camera_lab_gimbal_note">Only with panorama stopped. SET_ANGLE angles are relative to the handle, not PanoLuna grid coordinates. The command physically moves the gimbal. Read the current angle first; each test step is limited to 5°. SET_ANGLE is not used by automatic panorama.</string>
-    <string name="camera_lab_read_angle">Read angle (GET_ANGLE)</string>
-    <string name="camera_lab_yaw">Target yaw (°)</string>
-    <string name="camera_lab_pitch">Target pitch (°)</string>
-    <string name="camera_lab_send_angle">Send SET_ANGLE</string>
-    <string name="camera_lab_angle_test_start">Auto-test ±5°</string>
-    <string name="camera_lab_angle_test_stop">Stop test</string>
-    <string name="camera_lab_angle_test_interrupted">Test interrupted. An already-sent angle command may still be running; this button does not stop the gimbal.</string>
-    <string name="camera_lab_move_range_start">MOVE range test</string>
-    <string name="camera_lab_move_range_stop">Stop MOVE test</string>
-    <string name="camera_lab_move_range_confirm">The test will slowly MOVE-sweep the controllable Pan and Pitch limits, stopping 5° inside the published boundaries, then return to the starting pose. The test is lengthy (usually up to about 15 minutes); each leg has a four-minute timeout. Stop recording, secure the camera, clear the entire gimbal path, do not start the camera panorama mode, and stay by the stop button. The test will not touch mechanical stops. Start?</string>
-    <string name="camera_lab_move_range_stopped">MOVE stopped. Check the current GET_ANGLE pose before doing anything else; an emergency stop does not auto-return.</string>
-    <string name="camera_lab_angle_test_confirm">The test sends separate SET_ANGLE targets ±5° from current GET_ANGLE on yaw/pitch, then returns to the start. Conservative limits come from a Luna Ultra firmware 1.1.15 protocol survey, not a manufacturer specification; firmware 1.2.7 may differ. The yaw hard-stop area is excluded. Do not run panorama; clear the gimbal path. Continue?</string>
-    <string name="camera_lab_log_title">Test and command log</string>
-    <string name="camera_lab_log_copy">Copy log</string>
-    <string name="camera_lab_log_clear">Clear</string>
-    <string name="camera_lab_log_copied">Log copied to clipboard</string>
-    <string name="camera_lab_log_empty">The log is empty</string>
     <string name="camera_lab_not_connected">Camera is not connected</string>
-    <string name="camera_lab_busy">Stop panorama before changing parameters or testing an angle</string>
     <string name="camera_lab_reading">Reading settings…</string>
     <string name="camera_lab_applying">Writing parameters…</string>
     <string name="camera_lab_done">Write complete; reading values back for verification</string>
-    <string name="camera_lab_confirm_angle">Will send SET_ANGLE: yaw %1$.2f°, pitch %2$.2f° (from latest GET: %3$.2f° / %4$.2f°). Continue?</string>
-    <string name="camera_lab_angle_result">SET_ANGLE reply: code=%1$d grf=%2$s; reply pose yaw=%3$s pitch=%4$s. Read GET_ANGLE separately.</string>
     <string name="camera_lab_error">Error: %1$s</string>
     <string-array name="camera_lab_format_values">
         <item>4:3 · 3520×2644 (34)</item><item>16:9 · (29)</item><item>1:1 · (30)</item>
@@ -184,19 +167,32 @@
         <item>Russian</item>
     </string-array>
     <string name="settings_camera">Camera</string>
-    <string name="settings_camera_lab">Experimental photo settings and angles</string>
+    <string name="camera_lab_title">Camera photo settings</string>
+    <string name="camera_lab_note">Current settings are read from the camera. Changes are sent only after tapping Apply, then verified with another camera read.</string>
+    <string name="camera_lab_read">Read from camera</string>
+    <string name="camera_lab_apply">Apply selected settings</string>
+    <string name="camera_lab_busy">Stop panorama before changing camera settings</string>
+    <string name="settings_photo_options">Camera photo settings</string>
+    <string name="settings_pano_plan">Panorama frame layout</string>
+    <string name="settings_plan_fixed_layout">Exactly 27 frames: 6 / 7 / 7 / 6 + zenith (count and order are fixed)</string>
+    <string name="settings_plan_pan_min">Pan min, °</string>
+    <string name="settings_plan_pan_max">Pan max, °</string>
+    <string name="settings_plan_row_1">Pitch · row 1 · 6 frames, °</string>
+    <string name="settings_plan_row_2">Pitch · row 2 · 7 frames, °</string>
+    <string name="settings_plan_row_3">Pitch · row 3 · 7 frames, °</string>
+    <string name="settings_plan_row_4">Pitch · row 4 · 6 frames, °</string>
+    <string name="settings_plan_limits">Allowed: Pan −55.5…233.5°; row Pitch −55.5…+89.9°. These stay at least 1.5° inside Insta360 published limits; +90° is reserved for the zenith frame. Enter row Pitch bottom-up in strictly increasing order.</string>
+    <string name="settings_plan_zenith">Frame 27 · zenith +90° (fixed)</string>
+    <string name="settings_plan_save">Save layout</string>
+    <string name="settings_plan_saved">Frame layout saved</string>
+    <string name="settings_plan_invalid">Check Pan and Pitch: angles must stay within the manufacturer-safe limits and Pitch rows must increase from bottom to top.</string>
+    <string name="settings_plan_invalid_value">Angle is outside the allowed range or row order is invalid</string>
     <string name="settings_host">IP address</string>
     <string name="settings_port">Port</string>
     <string name="settings_timeout">Command timeout (ms)</string>
     <string name="settings_wifi">Camera Wi-Fi</string>
     <string name="settings_wifi_forget">Remove saved network and password</string>
     <string name="settings_wifi_forget_done">Wi-Fi credentials removed</string>
-    <string name="settings_gimbal">Gimbal</string>
-    <string name="settings_pan_limits">Pan range (°)</string>
-    <string name="settings_tilt_limits">Tilt range (°)</string>
-    <string name="settings_angular_scale">Measured angular factor</string>
-    <string name="settings_invert_pan">Invert pan</string>
-    <string name="settings_invert_tilt">Invert tilt</string>
     <string name="settings_data">Data</string>
     <string name="settings_clear">Clear all app data</string>
     <string name="settings_clear_action">Clear</string>

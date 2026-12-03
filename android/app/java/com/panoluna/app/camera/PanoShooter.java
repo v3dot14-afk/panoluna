@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Встроенный режим панорамы камеры здесь не вызывается.
  *
  * - **Режим фото**: обычный одиночный кадр PHOTO_SINGLE (0).
- * - **Параметры изображения** можно отдельно прочитать/изменить на экране лабораторных проб;
+ * - **Параметры изображения** можно отдельно прочитать/изменить в настройках камеры;
  *   сам планировщик не переключает их и использует текущие настройки камеры.
  * - **Поворот гимбала**: каждая точка задаётся абсолютными Pan/Pitch, отправляется одним
  *   SET_ANGLE и подтверждается последовательными GET_ANGLE до съёмки.
@@ -112,11 +112,13 @@ public final class PanoShooter {
         stopRequested.set(false);
         setState(State.RUNNING);
         log("Панорама из " + plan.size() + " кадров: ряды 6/7/7/6 плюс зенит");
-        log("Каждая точка — абсолютный SET_ANGLE, подтверждённый GET_ANGLE до кадра; Pan "
-                + PanoPlan.PAN_MIN_DEG + "…" + PanoPlan.PAN_MAX_DEG
-                + "°, Pitch −55,5/−18,5/+18,5/+55,5° (отступ 1,5° от опубликованных пределов);"
-                + " незакрытый надир ≈"
-                + String.format(java.util.Locale.US, "%.2f", PanoPlan.nadirGapDegrees()) + "°");
+        log(String.format(java.util.Locale.US,
+                "Абсолютные SET_ANGLE + подтверждение GET_ANGLE; Pan %.2f…%.2f°, "
+                        + "Pitch %.2f/%.2f/%.2f/%.2f°, зенит %.2f° (отступ ≥1,5° от пределов); "
+                        + "надирный пробел ≈%.2f°",
+                plan.getPanMin(), plan.getPanMax(), plan.getRowPitch(0), plan.getRowPitch(1),
+                plan.getRowPitch(2), plan.getRowPitch(3), plan.getZenithPitch(),
+                plan.getNadirGapDegrees()));
         worker.execute(new Runnable() {
             @Override
             public void run() {

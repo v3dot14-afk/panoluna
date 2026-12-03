@@ -21,6 +21,7 @@ import com.panoluna.app.camera.PanoPlan;
 import com.panoluna.app.camera.PanoShooter;
 import com.panoluna.app.preview.MjpegPreview;
 import com.panoluna.app.preview.VideoDecoder;
+import com.panoluna.app.proto.Proto;
 import com.panoluna.app.proto.Ucd2;
 
 /**
@@ -50,6 +51,12 @@ public final class PanoramaActivity extends Activity {
     private TextView previewOff;
     private TextView batteryText;
     private TextView statusText;
+    private TextView photoFormatValue;
+    private TextView photoWhiteBalanceValue;
+    private TextView photoColorValue;
+    private TextView photoSharpnessValue;
+    private TextView photoZoomValue;
+    private TextView photoExposureValue;
     private TextView counter;
     private ProgressBar progress;
     private TextView logText;
@@ -62,6 +69,12 @@ public final class PanoramaActivity extends Activity {
     private ImageButton resumeButton;
     private ImageButton stopButton;
     private ImageButton connectButton;
+
+    private static final int PHOTO_FUNCTION_MODE = 6;
+    private static final int[] PHOTO_READ_TYPES = {30, 6, 7, 35, 39, 40, 53, 63};
+    private static final long PHOTO_OPTIONS_POLL_INTERVAL_MS = 30000L;
+    private boolean photoOptionsPollingActive;
+    private boolean photoOptionsRequestInProgress;
 
     /** Декодёр прямого эфира по TCP-потоку (MediaCodec), если OSC-MJPEG недоступен. */
     private VideoDecoder videoDecoder;
@@ -202,6 +215,18 @@ public final class PanoramaActivity extends Activity {
         previewOff = findViewById(R.id.preview_off);
         batteryText = findViewById(R.id.status_battery);
         statusText = findViewById(R.id.status_text);
+        photoFormatValue = findViewById(R.id.photo_format_value);
+        photoWhiteBalanceValue = findViewById(R.id.photo_wb_value);
+        photoColorValue = findViewById(R.id.photo_color_value);
+        photoSharpnessValue = findViewById(R.id.photo_sharpness_value);
+        photoZoomValue = findViewById(R.id.photo_zoom_value);
+        photoExposureValue = findViewById(R.id.photo_ev_value);
+        findViewById(R.id.photo_options_grid).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                pollShootingOptions();
+            }
+        });
         counter = findViewById(R.id.pano_counter);
         progress = findViewById(R.id.pano_progress);
         logText = findViewById(R.id.log_text);
@@ -428,6 +453,8 @@ public final class PanoramaActivity extends Activity {
             return;
         }
         app.addConnectionListener(connectionListener);
+        photoOptionsPollingActive = true;
+        startPhotoOptionsPolling();
         // Гимбал отвечает только во время трансляции предпросмотра. При подключённой камере
         // или повторном подключении запускаем предпросмотр до начала съёмки.
         if (app.isCameraConnected()) {
@@ -439,6 +466,8 @@ public final class PanoramaActivity extends Activity {
     protected void onStop() {
         super.onStop();
         // Страховка: если активность ушла в фон, блокировки не должны висеть.
+        photoOptionsPollingActive = false;
+        handler.removeCallbacks(photoOptionsPoll);
         app.releasePanoLocks();
         app.removeConnectionListener(connectionListener);
         preview.stop();
@@ -589,6 +618,144 @@ public final class PanoramaActivity extends Activity {
         }
     };
 
+    private final Runnable photoOptionsPoll = new Runnable() {
+        @Override
+        public void run() {
+            if (!photoOptionsPollingActive) {
+                return;
+            }
+            if (app != null && app.isCameraConnected()) {
+                pollShootingOptions();
+            }
+            handler.postDelayed(this, PHOTO_OPTIONS_POLL_INTERVAL_MS);
+        }
+    };
+
+    private void startPhotoOptionsPolling() {
+        handler.removeCallbacks(photoOptionsPoll);
+        if (app.isCameraConnected()) {
+            pollShootingOptions();
+        } else {
+            setPhotoOptionValuesUnknown();
+        }
+        handler.postDelayed(photoOptionsPoll, PHOTO_OPTIONS_POLL_INTERVAL_MS);
+    }
+
+    /** GET_PHOTOGRAPHY_OPTIONS: обновляет компактные карточки, но не опрашивает во время съёмки. */
+    private void pollShootingOptions() {
+        if (!photoOptionsPollingActive || photoOptionsRequestInProgress
+                || !app.isCameraConnected() || app.shooter().isBusy()) {
+            return;
+        }
+        photoOptionsRequestInProgress = true;
+        app.camera().fetchPhotographyOptions(PHOTO_FUNCTION_MODE, PHOTO_READ_TYPES,
+                new com.panoluna.app.camera.CameraClient.Callback<byte[]>() {
+                    @Override
+                    public void onResult(byte[] payload) {
+                        photoOptionsRequestInProgress = false;
+                        if (!photoOptionsPollingActive || !app.isCameraConnected()) {
+                            return;
+                        }
+                        renderShootingOptions(payload);
+                    }
+
+                    @Override
+                    public void onError(String message) {
+                        photoOptionsRequestInProgress = false;
+                        if (photoOptionsPollingActive) {
+                            log("Параметры фото не опрошены: " + message);
+                        }
+                    }
+                });
+    }
+
+    private void renderShootingOptions(byte[] payload) {
+        try {
+            Proto.Reader reader = new Proto.Reader(payload);
+            Integer resolution = reader.intOrNull(40);
+            Integer aspect = reader.intOrNull(30);
+            Integer whiteBalance = reader.intOrNull(39);
+            Integer color = reader.intOrNull(35);
+            Integer sharpness = reader.intOrNull(6);
+            Double zoom = reader.doubleOrNull(53);
+            Proto.Field evField = reader.find(7);
+            Integer evTenths = evField != null && evField.isVarint()
+                    ? evField.asSInt() : null;
+
+            setPhotoOption(photoFormatValue, formatPhotoResolution(resolution, aspect));
+            setPhotoOption(photoWhiteBalanceValue, formatWhiteBalance(whiteBalance));
+            setPhotoOption(photoColorValue, formatPhotoColor(color));
+            setPhotoOption(photoSharpnessValue, formatSharpness(sharpness));
+            setPhotoOption(photoZoomValue, formatZoom(zoom));
+            setPhotoOption(photoExposureValue, formatExposure(evTenths));
+        } catch (Throwable error) {
+            log("Ответ параметров фото не разобран: " + error);
+            setPhotoOptionValuesUnknown();
+        }
+    }
+
+    private String formatPhotoResolution(Integer resolution, Integer aspect) {
+        if (resolution == null) return getString(R.string.main_photo_unknown);
+        if (resolution == 34 && aspect != null && aspect == 4) return "4:3";
+        if (resolution == 29) return "16:9";
+        if (resolution == 30 && aspect != null && aspect == 1) return "1:1";
+        if (resolution == 54 && aspect != null && aspect == 2) return "9:16";
+        if (resolution == 33) return "37 MP";
+        return "#" + resolution;
+    }
+
+    private String formatWhiteBalance(Integer value) {
+        if (value == null) return getString(R.string.main_photo_unknown);
+        if (value == 0) return getResources().getStringArray(R.array.camera_lab_wb_values)[0];
+        return value + "K";
+    }
+
+    private String formatPhotoColor(Integer value) {
+        if (value == null) return getString(R.string.main_photo_unknown);
+        int[] codes = {1, 2, 5};
+        String[] labels = getResources().getStringArray(R.array.camera_lab_color_values);
+        for (int i = 0; i < codes.length; i++) {
+            if (codes[i] == value) return labels[i];
+        }
+        return "#" + value;
+    }
+
+    private String formatSharpness(Integer value) {
+        if (value == null) return getString(R.string.main_photo_unknown);
+        String[] labels = getResources().getStringArray(R.array.camera_lab_sharpness_values);
+        return value >= 0 && value < labels.length ? labels[value] : "#" + value;
+    }
+
+    private String formatZoom(Double value) {
+        if (value == null || Double.isNaN(value) || Double.isInfinite(value)) {
+            return getString(R.string.main_photo_unknown);
+        }
+        if (Math.abs(value - Math.round(value)) < 0.05d) {
+            return String.format(java.util.Locale.US, "%.0f×", value);
+        }
+        return String.format(java.util.Locale.US, "%.1f×", value);
+    }
+
+    private String formatExposure(Integer evTenths) {
+        if (evTenths == null) return getString(R.string.main_photo_unknown);
+        float ev = evTenths / 10f;
+        return evTenths == 0 ? "0" : String.format(java.util.Locale.US, "%+.1f", ev);
+    }
+
+    private void setPhotoOption(TextView view, String value) {
+        view.setText(value == null ? getString(R.string.main_photo_unknown) : value);
+    }
+
+    private void setPhotoOptionValuesUnknown() {
+        String unknown = getString(R.string.main_photo_unknown);
+        setPhotoOption(photoFormatValue, unknown);
+        setPhotoOption(photoWhiteBalanceValue, unknown);
+        setPhotoOption(photoColorValue, unknown);
+        setPhotoOption(photoSharpnessValue, unknown);
+        setPhotoOption(photoZoomValue, unknown);
+        setPhotoOption(photoExposureValue, unknown);
+    }
+
     private void applyConnection(boolean connected, String reason) {
         if (connected) {
             statusText.setText(getString(R.string.connect_state_connected,
@@ -596,6 +763,9 @@ public final class PanoramaActivity extends Activity {
             // Значок связи зелёный, когда связь с камерой активна.
             connectButton.setColorFilter(Color.rgb(0x16, 0xA3, 0x4A));
             ensureLiveView();
+            if (photoOptionsPollingActive) {
+                pollShootingOptions();
+            }
         } else {
             statusText.setText(R.string.connect_state_idle);
             previewOff.setText(reason == null
@@ -604,6 +774,7 @@ public final class PanoramaActivity extends Activity {
             // При следующем подключении live view запускается заново.
             liveViewStarted = false;
             streamStarted = false;
+            setPhotoOptionValuesUnknown();
         }
     }
 
@@ -676,7 +847,10 @@ public final class PanoramaActivity extends Activity {
                             if (!ok) {
                                 log("Предпросмотр не подтвердился кадром после повторных попыток; съёмка всё равно начнётся");
                             }
-                            app.shooter().start(PanoPlan.shot27());
+                            app.shooter().start(PanoPlan.shot27(
+                                    app.settings().getPanoPanMin(),
+                                    app.settings().getPanoPanMax(),
+                                    app.settings().getPanoRowPitches()));
                         } catch (Throwable t) {
                             Toast.makeText(PanoramaActivity.this,
                                     getString(R.string.pano_start_failed) + ": " + t.getMessage(),

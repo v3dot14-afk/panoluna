@@ -6,95 +6,31 @@
     android:fillViewport="true"
     android:clipToPadding="false">
 
-<LinearLayout
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:paddingStart="12dp"
-    android:paddingEnd="12dp"
-    android:paddingTop="8dp"
-    android:paddingBottom="16dp">
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="@string/settings_title"
-        android:textColor="?attr/pl_text"
-        android:textSize="18sp"
-        android:textStyle="bold" />
-
-    <!-- Внешний вид -->
-    <LinearLayout
-        style="@style/CardCompact"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical">
-
-        <TextView
-            style="@style/FieldLabelCompact"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="@string/settings_theme_dark" />
-
-        <!-- Три варианта вместо тумблера: системная тема нужна, когда телефон сам
-             переключается по расписанию, принудительная — когда нужно всегда. -->
-        <Spinner
-            android:id="@+id/set_theme_mode"
-            android:layout_width="0dp"
-            android:layout_height="42dp"
-            android:layout_weight="1"
-            android:background="@drawable/bg_field"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp" />
-
-    </LinearLayout>
-
-    <!-- Язык интерфейса: приложение не меняет язык телефона, только свои строки. -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="vertical"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="16dp">
 
         <TextView
-            style="@style/FieldLabelCompact"
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="@string/settings_language" />
+            android:layout_marginTop="4dp"
+            android:text="@string/settings_title"
+            android:textColor="?attr/pl_text"
+            android:textSize="18sp"
+            android:textStyle="bold" />
 
-        <Spinner
-            android:id="@+id/set_language"
-            android:layout_width="0dp"
-            android:layout_height="42dp"
-            android:layout_weight="1"
-            android:background="@drawable/bg_field"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp" />
-
-    </LinearLayout>
-
-    <!-- Камера -->
-    <LinearLayout
-        style="@style/CardCompact"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:orientation="vertical">
-
-        <TextView
-            style="@style/GroupTitle"
-            android:layout_marginBottom="6dp"
-            android:text="@string/settings_camera" />
-
+        <!-- Внешний вид -->
         <LinearLayout
+            style="@style/CardCompact"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <TextView
@@ -102,22 +38,23 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="@string/settings_host" />
+                android:text="@string/settings_theme_dark" />
 
-            <EditText
-                android:id="@+id/set_host"
-                style="@style/EditFieldCompact"
+            <Spinner
+                android:id="@+id/set_theme_mode"
                 android:layout_width="0dp"
                 android:layout_height="42dp"
-                android:layout_weight="1.2"
-                android:layout_marginStart="8dp"
-                android:inputType="text" />
+                android:layout_weight="1"
+                android:background="@drawable/bg_field"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp" />
         </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <TextView
@@ -125,188 +62,307 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="@string/settings_port" />
+                android:text="@string/settings_language" />
 
-            <EditText
-                android:id="@+id/set_port"
-                style="@style/EditFieldCompact"
+            <Spinner
+                android:id="@+id/set_language"
                 android:layout_width="0dp"
                 android:layout_height="42dp"
-                android:layout_weight="1.2"
-                android:layout_marginStart="8dp"
-                android:inputType="number" />
+                android:layout_weight="1"
+                android:background="@drawable/bg_field"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp" />
         </LinearLayout>
 
+        <!-- Камера и параметры фото -->
         <LinearLayout
+            style="@style/CardCompact"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:orientation="horizontal">
+            android:layout_marginTop="8dp"
+            android:orientation="vertical">
 
             <TextView
-                style="@style/FieldLabelCompact"
-                android:layout_width="0dp"
+                style="@style/GroupTitle"
+                android:layout_marginBottom="6dp"
+                android:text="@string/settings_camera" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/settings_timeout" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    style="@style/FieldLabelCompact"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/settings_host" />
+                <EditText
+                    android:id="@+id/set_host"
+                    style="@style/EditFieldCompact"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1.2"
+                    android:inputType="text" />
+            </LinearLayout>
 
-            <EditText
-                android:id="@+id/set_timeout"
-                style="@style/EditFieldCompact"
-                android:layout_width="0dp"
-                android:layout_height="42dp"
-                android:layout_weight="1.2"
-                android:layout_marginStart="8dp"
-                android:inputType="number" />
-        </LinearLayout>
-    </LinearLayout>
-
-    <Button
-        android:id="@+id/set_camera_lab"
-        android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:layout_marginTop="8dp"
-        android:background="@drawable/bg_button_accent"
-        android:text="@string/settings_camera_lab"
-        android:textColor="?attr/pl_text"
-        android:textSize="13sp" />
-
-    <!-- Гимбал -->
-    <LinearLayout
-        style="@style/CardCompact"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:orientation="vertical">
-
-        <TextView
-            style="@style/GroupTitle"
-            android:layout_marginBottom="6dp"
-            android:text="@string/settings_gimbal" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
-
-            <TextView
-                style="@style/FieldLabelCompact"
-                android:layout_width="0dp"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/settings_pan_limits" />
+                android:layout_marginTop="6dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    style="@style/FieldLabelCompact"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/settings_port" />
+                <EditText
+                    android:id="@+id/set_port"
+                    style="@style/EditFieldCompact"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1.2"
+                    android:inputType="number" />
+            </LinearLayout>
 
-            <EditText
-                android:id="@+id/set_pan_min"
-                style="@style/EditFieldCompact"
-                android:layout_width="0dp"
-                android:layout_height="42dp"
-                android:layout_weight="1"
-                android:layout_marginStart="8dp"
-                android:inputType="numberSigned" />
-
-            <EditText
-                android:id="@+id/set_pan_max"
-                style="@style/EditFieldCompact"
-                android:layout_width="0dp"
-                android:layout_height="42dp"
-                android:layout_weight="1"
-                android:layout_marginStart="6dp"
-                android:inputType="numberSigned" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:orientation="horizontal">
-
-            <TextView
-                style="@style/FieldLabelCompact"
-                android:layout_width="0dp"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/settings_tilt_limits" />
-
-            <EditText
-                android:id="@+id/set_tilt_min"
-                style="@style/EditFieldCompact"
-                android:layout_width="0dp"
-                android:layout_height="42dp"
-                android:layout_weight="1"
-                android:layout_marginStart="8dp"
-                android:inputType="numberSigned" />
-
-            <EditText
-                android:id="@+id/set_tilt_max"
-                style="@style/EditFieldCompact"
-                android:layout_width="0dp"
-                android:layout_height="42dp"
-                android:layout_weight="1"
-                android:layout_marginStart="6dp"
-                android:inputType="numberSigned" />
+                android:layout_marginTop="6dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    style="@style/FieldLabelCompact"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/settings_timeout" />
+                <EditText
+                    android:id="@+id/set_timeout"
+                    style="@style/EditFieldCompact"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1.2"
+                    android:inputType="number" />
+            </LinearLayout>
         </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:orientation="horizontal">
-
-            <TextView
-                style="@style/FieldLabelCompact"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/settings_angular_scale" />
-
-            <EditText
-                android:id="@+id/set_scale"
-                style="@style/EditFieldCompact"
-                android:layout_width="0dp"
-                android:layout_height="42dp"
-                android:layout_weight="1.2"
-                android:layout_marginStart="8dp"
-                android:inputType="numberDecimal" />
-        </LinearLayout>
-    </LinearLayout>
-
-    <!-- Данные -->
-    <LinearLayout
-        style="@style/CardCompact"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical">
-
-        <TextView
-            style="@style/FieldLabelCompact"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="@string/settings_data" />
 
         <Button
-            android:id="@+id/set_clear"
-            android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:background="@drawable/bg_button"
-            android:minWidth="0dp"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:text="@string/settings_clear_action"
-            android:textColor="?attr/pl_warn"
-            android:textSize="12sp" />
+            android:id="@+id/set_camera_photo_options"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_button_accent"
+            android:text="@string/settings_photo_options"
+            android:textColor="?attr/pl_text"
+            android:textSize="13sp" />
+
+        <!-- Раскладка кадров: состав 6/7/7/6 и зенит фиксирован, углы редактируются в пределах производителя. -->
+        <LinearLayout
+            style="@style/CardCompact"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical">
+
+            <TextView
+                style="@style/GroupTitle"
+                android:layout_marginBottom="4dp"
+                android:text="@string/settings_pano_plan" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/settings_plan_fixed_layout"
+                android:textColor="?attr/pl_text"
+                android:textSize="11sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+                    <TextView
+                        style="@style/FieldLabelCompact"
+                        android:text="@string/settings_plan_pan_min" />
+                    <EditText
+                        android:id="@+id/set_pano_pan_min"
+                        style="@style/EditFieldCompact"
+                        android:layout_width="match_parent"
+                        android:layout_height="38dp"
+                        android:layout_marginTop="3dp"
+                        android:inputType="numberSigned|numberDecimal"
+                        android:selectAllOnFocus="true" />
+                </LinearLayout>
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+                    <TextView
+                        style="@style/FieldLabelCompact"
+                        android:text="@string/settings_plan_pan_max" />
+                    <EditText
+                        android:id="@+id/set_pano_pan_max"
+                        style="@style/EditFieldCompact"
+                        android:layout_width="match_parent"
+                        android:layout_height="38dp"
+                        android:layout_marginTop="3dp"
+                        android:inputType="numberSigned|numberDecimal"
+                        android:selectAllOnFocus="true" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="7dp"
+                android:orientation="horizontal">
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+                    <TextView style="@style/FieldLabelCompact" android:text="@string/settings_plan_row_1" />
+                    <EditText
+                        android:id="@+id/set_pano_pitch_row_1"
+                        style="@style/EditFieldCompact"
+                        android:layout_width="match_parent"
+                        android:layout_height="38dp"
+                        android:layout_marginTop="3dp"
+                        android:inputType="numberSigned|numberDecimal"
+                        android:selectAllOnFocus="true" />
+                </LinearLayout>
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+                    <TextView style="@style/FieldLabelCompact" android:text="@string/settings_plan_row_2" />
+                    <EditText
+                        android:id="@+id/set_pano_pitch_row_2"
+                        style="@style/EditFieldCompact"
+                        android:layout_width="match_parent"
+                        android:layout_height="38dp"
+                        android:layout_marginTop="3dp"
+                        android:inputType="numberSigned|numberDecimal"
+                        android:selectAllOnFocus="true" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="7dp"
+                android:orientation="horizontal">
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+                    <TextView style="@style/FieldLabelCompact" android:text="@string/settings_plan_row_3" />
+                    <EditText
+                        android:id="@+id/set_pano_pitch_row_3"
+                        style="@style/EditFieldCompact"
+                        android:layout_width="match_parent"
+                        android:layout_height="38dp"
+                        android:layout_marginTop="3dp"
+                        android:inputType="numberSigned|numberDecimal"
+                        android:selectAllOnFocus="true" />
+                </LinearLayout>
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+                    <TextView style="@style/FieldLabelCompact" android:text="@string/settings_plan_row_4" />
+                    <EditText
+                        android:id="@+id/set_pano_pitch_row_4"
+                        style="@style/EditFieldCompact"
+                        android:layout_width="match_parent"
+                        android:layout_height="38dp"
+                        android:layout_marginTop="3dp"
+                        android:inputType="numberSigned|numberDecimal"
+                        android:selectAllOnFocus="true" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="7dp"
+                android:text="@string/settings_plan_limits"
+                android:textColor="?attr/pl_text_dim"
+                android:textSize="10sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/settings_plan_zenith"
+                android:textColor="?attr/pl_text_dim"
+                android:textSize="10sp" />
+
+            <Button
+                android:id="@+id/set_pano_save"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_button"
+                android:text="@string/settings_plan_save"
+                android:textColor="?attr/pl_text"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- Данные -->
+        <LinearLayout
+            style="@style/CardCompact"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                style="@style/FieldLabelCompact"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/settings_data" />
+
+            <Button
+                android:id="@+id/set_clear"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_button"
+                android:minWidth="0dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:text="@string/settings_clear_action"
+                android:textColor="?attr/pl_warn"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/set_version"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:textColor="?attr/pl_text_dim"
+            android:textSize="11sp" />
     </LinearLayout>
-
-    <TextView
-        android:id="@+id/set_version"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:textColor="?attr/pl_text_dim"
-        android:textSize="11sp" />
-
-</LinearLayout>
 </ScrollView>

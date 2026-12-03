@@ -207,6 +207,36 @@ public final class Smoke {
                         && PanoPlan.YAW_PITCH_REST_FALLBACK_DEG > PanoPlan.YAW_PITCH_TOLERANCE_DEG,
                 "допуски прибытия и вертикальный шаг заданы явно");
 
+        // 7а. Пользовательская раскладка меняет только абсолютные углы, но сохраняет 27 кадров.
+        float[] customPitches = {-50f, -12f, 22f, 70f};
+        PanoPlan customPlan = PanoPlan.shot27(-50f, 220f, customPitches);
+        check(customPlan.size() == 27 && customPlan.getRowShotCount(0) == 6
+                        && customPlan.getRowShotCount(1) == 7
+                        && customPlan.getRowShotCount(2) == 7
+                        && customPlan.getRowShotCount(3) == 6,
+                "редактируемые углы не меняют фиксированную сетку 6/7/7/6 + зенит");
+        check(Math.abs(customPlan.shots().get(0).pan - (-50f)) < 0.001f
+                        && Math.abs(customPlan.shots().get(6).pan - 220f) < 0.001f
+                        && Math.abs(customPlan.shots().get(12).pan - (-50f)) < 0.001f
+                        && Math.abs(customPlan.shots().get(26).tilt - 90f) < 0.001f,
+                "пользовательские Pan-края остаются крайними точками средних рядов, зенит фиксирован");
+        check(Math.abs(customPlan.getRowPitch(0) - (-50f)) < 0.001f
+                        && Math.abs(customPlan.getRowPitch(3) - 70f) < 0.001f,
+                "четыре пользовательских Pitch-угла применены снизу вверх");
+        check(!PanoPlan.isValidDistribution(-55.6f, 220f, customPitches)
+                        && !PanoPlan.isValidDistribution(-50f, 233.6f, customPitches)
+                        && !PanoPlan.isValidDistribution(-50f, 220f,
+                                new float[]{-55.6f, -12f, 22f, 70f})
+                        && !PanoPlan.isValidDistribution(-50f, 220f,
+                                new float[]{-50f, 22f, 20f, 70f})
+                        && !PanoPlan.isValidDistribution(-50f, 220f,
+                                new float[]{-50f, -10f, 30f, 90f}),
+                "настройки раскладки блокируют углы за производственными границами, зазенитный ряд и неверный порядок Pitch");
+        check(PanoPlan.isValidDistribution(-55.5f, 233.5f,
+                        new float[]{-55.5f, -20f, 20f, 89.9f})
+                        && Math.abs(PanoPlan.MAX_EDITABLE_PITCH_DEG - 89.9f) < 0.001f,
+                "крайние Pan/Pitch-поля остаются внутри производителя, зенит зарезервирован для кадра 27");
+
         // 9. Экспериментальный angle-test: только документированный диапазон, шаг ≤5°, возврат.
         float[] angleTargets = com.panoluna.app.camera.AngleTestPlan.targets(0f, 0f);
         check(com.panoluna.app.camera.AngleTestPlan.areAdjacentStepsBounded(0f, 0f, angleTargets),

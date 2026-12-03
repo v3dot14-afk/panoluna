@@ -3,10 +3,12 @@ package com.panoluna.app.data;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import com.panoluna.app.camera.PanoPlan;
+
 /**
  * Настройки приложения в локальном {@link SharedPreferences}.
  *
- * Здесь хранятся адрес камеры, параметры оценки движения гимбала, тема и язык.
+ * Здесь хранятся адрес камеры, таймаут, безопасное распределение кадров панорамы, тема и язык.
  * Пароль Wi-Fi и настройки качества фотографий приложение не сохраняет. clearAll()
  * очищает только эти локальные предпочтения и не отправляет команд камере.
  */
@@ -19,21 +21,15 @@ public final class Settings {
     private static final String KEY_KEEP_ALIVE = "keep_alive_seconds";
     private static final String KEY_TIMEOUT = "request_timeout_ms";
 
-    private static final String KEY_GIMBAL_SPEED = "gimbal_speed";
-    private static final String KEY_PAN_SCALE = "pan_angular_scale";
-    private static final String KEY_TILT_SCALE = "tilt_angular_scale";
-    private static final String KEY_PAN_MIN = "pan_min_deg";
-    private static final String KEY_PAN_MAX = "pan_max_deg";
-    private static final String KEY_TILT_MIN = "tilt_min_deg";
-    private static final String KEY_TILT_MAX = "tilt_max_deg";
     private static final String KEY_INVERT_PAN = "invert_pan";
     private static final String KEY_INVERT_TILT = "invert_tilt";
 
-    private static final String KEY_PANO_ROWS = "pano_rows";
-    private static final String KEY_PANO_COLUMNS = "pano_columns";
-    private static final String KEY_PANO_OVERLAP = "pano_overlap";
-    private static final String KEY_PANO_TILT_TOP = "pano_tilt_top";
-    private static final String KEY_PANO_TILT_BOTTOM = "pano_tilt_bottom";
+    private static final String KEY_PANO_PAN_MIN = "pano_pan_min_deg";
+    private static final String KEY_PANO_PAN_MAX = "pano_pan_max_deg";
+    private static final String KEY_PANO_PITCH_ROW_1 = "pano_pitch_row_1_deg";
+    private static final String KEY_PANO_PITCH_ROW_2 = "pano_pitch_row_2_deg";
+    private static final String KEY_PANO_PITCH_ROW_3 = "pano_pitch_row_3_deg";
+    private static final String KEY_PANO_PITCH_ROW_4 = "pano_pitch_row_4_deg";
     private static final String KEY_PANO_DELAY = "pano_shot_delay_ms";
 
     private static final String KEY_USE_MJPEG = "use_mjpeg_preview";
@@ -86,53 +82,7 @@ public final class Settings {
         prefs.edit().putLong(KEY_TIMEOUT, value).apply();
     }
 
-    // ---- Гимбал ----
-
-    public int getGimbalSpeedLevel() {
-        return prefs.getInt(KEY_GIMBAL_SPEED, 3);
-    }
-
-    public void setGimbalSpeedLevel(int value) {
-        prefs.edit().putInt(KEY_GIMBAL_SPEED, value).apply();
-    }
-
-    /** Измеренный коэффициент для Luna Ultra: гимбал проходит примерно в 1,235 раза больше заданного. */
-    public float getPanScale() {
-        // 1.0: базовая скорость взята из замера на реальной Luna Ultra (57 °/с при команде 90).
-        return prefs.getFloat(KEY_PAN_SCALE, 1f);
-    }
-
-    public float getTiltScale() {
-        return prefs.getFloat(KEY_TILT_SCALE, 1f);
-    }
-
-    public void setAngularScale(float pan, float tilt) {
-        prefs.edit().putFloat(KEY_PAN_SCALE, pan).putFloat(KEY_TILT_SCALE, tilt).apply();
-    }
-
-    public float getPanMin() {
-        return prefs.getFloat(KEY_PAN_MIN, -57f);
-    }
-
-    public float getPanMax() {
-        return prefs.getFloat(KEY_PAN_MAX, 235f);
-    }
-
-    public float getTiltMin() {
-        return prefs.getFloat(KEY_TILT_MIN, -57f);
-    }
-
-    public float getTiltMax() {
-        return prefs.getFloat(KEY_TILT_MAX, 120f);
-    }
-
-    public void setPanLimits(float min, float max) {
-        prefs.edit().putFloat(KEY_PAN_MIN, min).putFloat(KEY_PAN_MAX, max).apply();
-    }
-
-    public void setTiltLimits(float min, float max) {
-        prefs.edit().putFloat(KEY_TILT_MIN, min).putFloat(KEY_TILT_MAX, max).apply();
-    }
+    // ---- Инверсия для низкоуровневой команды MOVE; интерфейс панорамы MOVE не использует. ----
 
     public boolean isInvertPan() {
         return prefs.getBoolean(KEY_INVERT_PAN, false);
@@ -142,49 +92,47 @@ public final class Settings {
         return prefs.getBoolean(KEY_INVERT_TILT, false);
     }
 
-    // ---- Panoramica ----
+    // ---- Распределение панорамных кадров ----
 
-    public int getPanoRows() {
-        return prefs.getInt(KEY_PANO_ROWS, 4);
+    public float getPanoPanMin() {
+        return prefs.getFloat(KEY_PANO_PAN_MIN, PanoPlan.PAN_MIN_DEG);
     }
 
-    public void setPanoRows(int value) {
-        prefs.edit().putInt(KEY_PANO_ROWS, value).apply();
+    public float getPanoPanMax() {
+        return prefs.getFloat(KEY_PANO_PAN_MAX, PanoPlan.PAN_MAX_DEG);
     }
 
-    public int getPanoColumns() {
-        return prefs.getInt(KEY_PANO_COLUMNS, 6);
-    }
-
-    public void setPanoColumns(int value) {
-        prefs.edit().putInt(KEY_PANO_COLUMNS, value).apply();
-    }
-
-    public int getPanoOverlap() {
-        return prefs.getInt(KEY_PANO_OVERLAP, 30);
-    }
-
-    public void setPanoOverlap(int value) {
-        prefs.edit().putInt(KEY_PANO_OVERLAP, value).apply();
-    }
-
-    public float getPanoTiltTop() {
-        return prefs.getFloat(KEY_PANO_TILT_TOP, 52f);
-    }
-
-    public float getPanoTiltBottom() {
-        return prefs.getFloat(KEY_PANO_TILT_BOTTOM, -52f);
-    }
-
-    public void setPanoTilts(float top, float bottom) {
-        prefs.edit().putFloat(KEY_PANO_TILT_TOP, top).putFloat(KEY_PANO_TILT_BOTTOM, bottom).apply();
+    /** Pitch четырёх рядов снизу вверх. Число кадров каждого ряда зафиксировано в плане. */
+    public float[] getPanoRowPitches() {
+        return new float[]{
+                prefs.getFloat(KEY_PANO_PITCH_ROW_1, PanoPlan.PITCH_BOTTOM_ROW_DEG),
+                prefs.getFloat(KEY_PANO_PITCH_ROW_2,
+                        PanoPlan.PITCH_BOTTOM_ROW_DEG + PanoPlan.ROW_PITCH_STEP_DEG),
+                prefs.getFloat(KEY_PANO_PITCH_ROW_3,
+                        PanoPlan.PITCH_BOTTOM_ROW_DEG + 2f * PanoPlan.ROW_PITCH_STEP_DEG),
+                prefs.getFloat(KEY_PANO_PITCH_ROW_4, PanoPlan.PITCH_TOP_ROW_DEG)
+        };
     }
 
     /**
-     * Пауза после снимка. Снимок по умолчанию 48 МП (8000x6000), запись на карту
-     * занимает несколько секунд. Меньшая пауза приводила к «камера ещё занята» и
-     * обрывам сессии на середине панорамы (наблюдали на кадрах 13-16).
+     * Сохраняет только безопасную редактируемую раскладку. Проверка выполняется и здесь,
+     * и в фабрике PanoPlan, чтобы неверные значения не попали в SharedPreferences.
      */
+    public void setPanoDistribution(float panMin, float panMax, float[] rowPitches) {
+        if (!PanoPlan.isValidDistribution(panMin, panMax, rowPitches)) {
+            throw new IllegalArgumentException("Pan/Pitch distribution outside manufacturer-safe limits");
+        }
+        prefs.edit()
+                .putFloat(KEY_PANO_PAN_MIN, panMin)
+                .putFloat(KEY_PANO_PAN_MAX, panMax)
+                .putFloat(KEY_PANO_PITCH_ROW_1, rowPitches[0])
+                .putFloat(KEY_PANO_PITCH_ROW_2, rowPitches[1])
+                .putFloat(KEY_PANO_PITCH_ROW_3, rowPitches[2])
+                .putFloat(KEY_PANO_PITCH_ROW_4, rowPitches[3])
+                .apply();
+    }
+
+    /** Время после кадра, чтобы камера успела закончить запись файла перед следующим захватом. */
     public long getPanoShotDelayMs() {
         return prefs.getLong(KEY_PANO_DELAY, 8000L);
     }

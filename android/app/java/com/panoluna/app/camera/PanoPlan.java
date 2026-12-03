@@ -6,42 +6,48 @@ import java.util.List;
 /**
  * План сферической панорамы из 27 кадров: 6 + 7 + 7 + 6 горизонтальных точек и зенит.
  *
- * Каждая цель — АБСОЛЮТНЫЙ угол. {@code pan} хранится в непрерывной координате Pan
- * производителя (−55,5…+233,5°), {@code tilt} — это pitch команды SET_ANGLE. Перед
- * отправкой pan переводится в знаковый yaw ({@link GimbalRangePlan#yawFromPan}), а перед
- * кадром позиция подтверждается GET_ANGLE, поэтому план не зависит от того, где гимбал
- * оказался после прошлой съёмки.
+ * Каждая цель — абсолютный угол. Pan хранится в непрерывной координате производителя,
+ * переводится в знаковый yaw для SET_ANGLE и перед кадром подтверждается через GET_ANGLE.
+ * Пользователь может менять границы Pan и Pitch четырёх рядов, но не состав плана:
+ * крайние точки остаются кадрами 1 и 7 средних рядов, а кадр 27 всегда направлен в зенит.
  *
- * Границы взяты из опубликованных управляемых пределов Luna Ultra
- * (https://onlinemanual.insta360.com/lunaultra/en-us/specs/specs): Pan −57…+235°,
- * Pitch −57…+120°. Цели отступают на 1,5° внутрь этих пределов, чтобы крайние кадры не
- * упирались в упор. Механический ход шире управляемого диапазона и безопасной целью не
- * считается.
+ * Значения всегда находятся минимум в 1,5° от опубликованных управляемых границ Luna Ultra
+ * (Pan −57…+235°, Pitch −57…+120°). Механический ход шире и безопасной целью не считается.
  */
 public final class PanoPlan {
 
-    /** Сколько кадров в каждом из четырёх горизонтальных рядов: 6 + 7 + 7 + 6. */
+    /** Неизменяемое распределение кадров по горизонтальным рядам: 6 + 7 + 7 + 6. */
     private static final int[] ROW_SHOT_COUNTS = {6, 7, 7, 6};
     private static final int ROWS = 4;
-    /** Максимум кадров в ряду: у средних рядов по семь Pan-позиций. */
     private static final int MAX_ROW_SHOTS = 7;
 
     /** Отступ внутрь опубликованных управляемых пределов, °. */
     public static final float EDGE_INSET_DEG = 1.5f;
+    /** Pitch +90° is reserved for the last, dedicated zenith frame. */
+    public static final float ZENITH_PITCH_DEG = 90f;
 
-    /** Крайние Pan-цели плана: −55,5° и +233,5°. */
-    public static final float PAN_MIN_DEG = GimbalRangePlan.PAN_MIN + EDGE_INSET_DEG;
-    public static final float PAN_MAX_DEG = GimbalRangePlan.PAN_MAX - EDGE_INSET_DEG;
+    /** Допустимые редактируемые цели: опубликованный диапазон с отступом 1,5°. */
+    public static final float MIN_EDITABLE_PAN_DEG = GimbalRangePlan.PAN_MIN + EDGE_INSET_DEG;
+    public static final float MAX_EDITABLE_PAN_DEG = GimbalRangePlan.PAN_MAX - EDGE_INSET_DEG;
+    public static final float MIN_EDITABLE_PITCH_DEG = GimbalRangePlan.PITCH_MIN + EDGE_INSET_DEG;
+    /** Row targets stay below +90° so the fixed zenith remains the final upward target. */
+    public static final float MAX_EDITABLE_PITCH_DEG = Math.min(
+            GimbalRangePlan.PITCH_MAX - EDGE_INSET_DEG, ZENITH_PITCH_DEG - 0.1f);
 
-    /** Нижний ряд: −55,5°, то есть 1,5° от опубликованного предела Pitch −57°. */
-    public static final float PITCH_BOTTOM_ROW_DEG = GimbalRangePlan.PITCH_MIN + EDGE_INSET_DEG;
-    /** Верхний ряд симметричен нижнему; опубликованный предел Pitch +120° планом не используется. */
+    /** Значения плана по умолчанию. */
+    public static final float PAN_MIN_DEG = MIN_EDITABLE_PAN_DEG;
+    public static final float PAN_MAX_DEG = MAX_EDITABLE_PAN_DEG;
+    public static final float PITCH_BOTTOM_ROW_DEG = MIN_EDITABLE_PITCH_DEG;
     public static final float PITCH_TOP_ROW_DEG = -PITCH_BOTTOM_ROW_DEG;
-    /** Шаг Pitch между соседними рядами: (55,5 − (−55,5)) / 3 = 37°. */
     public static final float ROW_PITCH_STEP_DEG =
             (PITCH_TOP_ROW_DEG - PITCH_BOTTOM_ROW_DEG) / (ROWS - 1);
-    /** Зенитный кадр 27 — отдельная цель вне горизонтальной сетки. */
-    public static final float ZENITH_PITCH_DEG = 90f;
+
+    private static final float[] DEFAULT_ROW_PITCHES = {
+            PITCH_BOTTOM_ROW_DEG,
+            PITCH_BOTTOM_ROW_DEG + ROW_PITCH_STEP_DEG,
+            PITCH_BOTTOM_ROW_DEG + 2f * ROW_PITCH_STEP_DEG,
+            PITCH_TOP_ROW_DEG
+    };
 
     /**
      * Допуск прибытия по измеренным yaw/pitch, °. Точка достигнута, когда два подряд замера
@@ -49,11 +55,7 @@ public final class PanoPlan {
      */
     public static final float YAW_PITCH_TOLERANCE_DEG = 1.25f;
 
-    /**
-     * Запасной допуск прибытия, °. Если гимбал по GET_ANGLE стоит (grf=0 и поза не меняется),
-     * но остановился чуть вне основного допуска, кадр снимается, а измеренная ошибка пишется в
-     * лог. Расчётных позиций здесь нет: принимаются только углы, прочитанные с камеры.
-     */
+    /** Запасной допуск для неподвижной измеренной позы; ошибка обязательно пишется в лог. */
     public static final float YAW_PITCH_REST_FALLBACK_DEG = 2.5f;
 
     /** Измеренное поле зрения одного кадра, °; используется только для оценки перекрытия. */
@@ -88,68 +90,108 @@ public final class PanoPlan {
     }
 
     private final List<Shot> shots = new ArrayList<Shot>();
+    private final float panMin;
+    private final float panMax;
+    private final float[] rowPitches;
+    private final float zenithPitch;
     private final float overlapPercent;
 
-    private PanoPlan() {
+    private PanoPlan(float panMin, float panMax, float[] rowPitches, float zenithPitch) {
+        if (!isValidDistribution(panMin, panMax, rowPitches)) {
+            throw new IllegalArgumentException("Pan/Pitch distribution is outside the editable manufacturer-safe range");
+        }
+        this.panMin = panMin;
+        this.panMax = panMax;
+        this.rowPitches = rowPitches.clone();
+        this.zenithPitch = zenithPitch;
+
         for (int row = 0; row < ROWS; row++) {
             int count = ROW_SHOT_COUNTS[row];
-            float pitch = PITCH_BOTTOM_ROW_DEG + row * ROW_PITCH_STEP_DEG;
-            // Змейка: чётные ряды идут от PAN_MIN к PAN_MAX, нечётные — обратно. Крайние
-            // Pan-цели всегда остаются кадрами 1 и 7 среднего ряда, пять точек между ними
-            // распределены равномерно.
+            float pitch = this.rowPitches[row];
+            // Змейка: чётные ряды идут от Pan min к Pan max, нечётные — обратно.
+            // В 7-кадровых рядах кадры 1 и 7 всегда занимают крайние Pan-позиции.
             boolean forward = (row % 2 == 0);
             for (int step = 0; step < count; step++) {
                 int column = forward ? step : count - 1 - step;
-                float pan = PAN_MIN_DEG + (PAN_MAX_DEG - PAN_MIN_DEG) * column / (count - 1);
+                float pan = panMin + (panMax - panMin) * column / (count - 1);
                 shots.add(new Shot(shots.size(), row, column, pan, pitch, false));
             }
         }
-        // Кадр 27 — зенит: отдельная абсолютная цель, а не продолжение верхнего ряда.
-        float centerPan = (PAN_MIN_DEG + PAN_MAX_DEG) / 2f;
-        shots.add(new Shot(shots.size(), ROWS, -1, centerPan, ZENITH_PITCH_DEG, true));
+        // Кадр 27 — отдельная абсолютная цель зенита по центру Pan-диапазона.
+        float centerPan = (panMin + panMax) / 2f;
+        shots.add(new Shot(shots.size(), ROWS, -1, centerPan, zenithPitch, true));
         overlapPercent = calculateMinimumOverlap();
     }
 
-    /** Производственный план: 6 + 7 + 7 + 6 кадров по сфере плюс зенит, всего 27. */
+    /** Производственный план по умолчанию: 27 кадров, ряды 6/7/7/6, затем зенит. */
     public static PanoPlan shot27() {
-        return new PanoPlan();
+        return new PanoPlan(PAN_MIN_DEG, PAN_MAX_DEG, DEFAULT_ROW_PITCHES, ZENITH_PITCH_DEG);
     }
 
     /**
-     * Минимальное расчётное перекрытие соседних кадров, %.
-     *
-     * Считается по худшему ряду: в 7-кадровых рядах шаг Pan равен 289 / 6 ≈ 48,17°,
-     * в 6-кадровых — 289 / 5 = 57,8°, поэтому горизонтально хуже всего крайние ряды.
-     * Вертикальный шаг 37° при VFOV 62,3° даёт около 40,6% перекрытия.
+     * План с редактируемой угловой раскладкой при неизменных 27 кадрах.
+     * Pitch рядов передаётся снизу вверх; значения должны строго возрастать.
      */
+    public static PanoPlan shot27(float panMin, float panMax, float[] rowPitches) {
+        return new PanoPlan(panMin, panMax, rowPitches, ZENITH_PITCH_DEG);
+    }
+
+    /** Проверяет настройки до их сохранения и построения плана. */
+    public static boolean isValidDistribution(float panMin, float panMax, float[] rowPitches) {
+        if (!isFinite(panMin) || !isFinite(panMax)
+                || panMin < MIN_EDITABLE_PAN_DEG || panMax > MAX_EDITABLE_PAN_DEG
+                || panMin >= panMax || rowPitches == null || rowPitches.length != ROWS) {
+            return false;
+        }
+        float previous = Float.NEGATIVE_INFINITY;
+        for (float pitch : rowPitches) {
+            if (!isFinite(pitch) || pitch < MIN_EDITABLE_PITCH_DEG
+                    || pitch > MAX_EDITABLE_PITCH_DEG || pitch <= previous) {
+                return false;
+            }
+            previous = pitch;
+        }
+        return true;
+    }
+
+    private static boolean isFinite(float value) {
+        return !Float.isNaN(value) && !Float.isInfinite(value);
+    }
+
+    /** Минимальное расчётное перекрытие соседних точек в горизонтальных и вертикальных рядах. */
     private float calculateMinimumOverlap() {
         float worst = 100f;
         for (int count : ROW_SHOT_COUNTS) {
-            float step = (PAN_MAX_DEG - PAN_MIN_DEG) / (count - 1);
-            worst = Math.min(worst, Math.max(0f, (1f - step / MEASURED_HFOV_DEG) * 100f));
+            float step = (panMax - panMin) / (count - 1);
+            worst = Math.min(worst, Math.max(0f,
+                    (1f - step / MEASURED_HFOV_DEG) * 100f));
         }
-        float vertical = Math.max(0f, (1f - ROW_PITCH_STEP_DEG / MEASURED_VFOV_DEG) * 100f);
-        return Math.min(worst, vertical);
+        for (int row = 1; row < ROWS; row++) {
+            float pitchStep = rowPitches[row] - rowPitches[row - 1];
+            float vertical = Math.max(0f, (1f - pitchStep / MEASURED_VFOV_DEG) * 100f);
+            worst = Math.min(worst, vertical);
+        }
+        return worst;
     }
 
     public List<Shot> shots() { return shots; }
-
     public int size() { return shots.size(); }
-
     public int getRows() { return ROWS; }
-
-    /** Максимум кадров в горизонтальном ряду. */
     public int getColumns() { return MAX_ROW_SHOTS; }
-
+    public int getRowShotCount(int row) { return ROW_SHOT_COUNTS[row]; }
+    public float getPanMin() { return panMin; }
+    public float getPanMax() { return panMax; }
+    public float getRowPitch(int row) { return rowPitches[row]; }
+    public float[] getRowPitches() { return rowPitches.clone(); }
+    public float getZenithPitch() { return zenithPitch; }
     public int getOverlapPercent() { return Math.round(overlapPercent); }
 
-    /**
-     * Насколько надр остаётся непокрытым, °.
-     *
-     * Нижний край кадра нижнего ряда доходит до −55,5 − 62,3/2 ≈ −86,65°, поэтому около
-     * 3,35° вокруг надира не покрыты. Пробел принят намеренно: план обязан остаться ровно
-     * из 27 кадров, а 28-й кадр у надира изменил бы заданную сетку.
-     */
+    /** Непокрытый угол у надира для этой конфигурации, °. */
+    public float getNadirGapDegrees() {
+        return Math.max(0f, 90f + rowPitches[0] - MEASURED_VFOV_DEG / 2f);
+    }
+
+    /** Значение непокрытого угла у надира для заводской раскладки по умолчанию, °. */
     public static float nadirGapDegrees() {
         return Math.max(0f, 90f + PITCH_BOTTOM_ROW_DEG - MEASURED_VFOV_DEG / 2f);
     }

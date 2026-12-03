@@ -62,6 +62,15 @@
     <string name="main_pano_resume">Продолжить</string>
     <string name="main_pano_stop">Стоп</string>
     <string name="main_battery">Батарея %1$d%%</string>
+
+    <string name="main_photo_options_description">Текущие параметры съёмки, опрошенные у камеры; нажмите, чтобы обновить</string>
+    <string name="main_photo_format">Формат</string>
+    <string name="main_photo_wb">WB</string>
+    <string name="main_photo_color">Цвет</string>
+    <string name="main_photo_sharpness">Резкость</string>
+    <string name="main_photo_zoom">Зум</string>
+    <string name="main_photo_ev">EV</string>
+    <string name="main_photo_unknown">—</string>
     <string name="main_camera_settings">Настройки камеры</string>
     <string name="main_gallery">Галерея</string>
     <string name="main_app_settings">Настройки приложения</string>
@@ -88,43 +97,22 @@
     <string name="pano_start">Начать панораму</string>
     <string name="pano_download">Скачать фото на телефон</string>
 
-    <!-- Эксперименты параметров камеры; значения проверялись сообществом на другой версии прошивки. -->
-    <string name="camera_lab_title">Параметры камеры · эксперимент</string>
-    <string name="camera_lab_note">Сначала переведите камеру в обычный режим Фото и остановите панораму. Проверяйте по одному изменению; значения подтверждены не для всех прошивок.</string>
+    <!-- Параметры фотографии, которые можно прочитать и применить к камере. -->
+    <string name="camera_lab_busy">Остановите панораму перед изменением параметров камеры</string>
+    <string name="camera_lab_apply">Применить выбранные параметры</string>
+    <string name="camera_lab_read">Прочитать с камеры</string>
+    <string name="camera_lab_note">Текущие параметры считываются с камеры. Изменения отправляются только после нажатия кнопки и затем проверяются повторным опросом.</string>
+    <string name="camera_lab_title">Параметры фото камеры</string>
     <string name="camera_lab_format">Размер фото / формат</string>
     <string name="camera_lab_white_balance">Баланс белого</string>
     <string name="camera_lab_color">Цветовой профиль</string>
     <string name="camera_lab_sharpness">Резкость</string>
     <string name="camera_lab_zoom">Зум</string>
     <string name="camera_lab_ev">Экспокоррекция</string>
-    <string name="camera_lab_read">Прочитать настройки камеры</string>
-    <string name="camera_lab_apply">Записать выбранные параметры</string>
-    <string name="camera_lab_gimbal_title">SET_ANGLE · отдельный тест</string>
-    <string name="camera_lab_gimbal_note">Только при остановленной панораме. Углы SET_ANGLE относительны ручке, это не координаты сетки PanoLuna. Команда физически перемещает гимбал. Сначала прочитайте угол; тестовый шаг ограничен 5°. SET_ANGLE не используется в автоматической панораме.</string>
-    <string name="camera_lab_read_angle">Прочитать угол (GET_ANGLE)</string>
-    <string name="camera_lab_yaw">Целевой yaw (°)</string>
-    <string name="camera_lab_pitch">Целевой pitch (°)</string>
-    <string name="camera_lab_send_angle">Отправить SET_ANGLE</string>
-    <string name="camera_lab_angle_test_start">Автотест ±5°</string>
-    <string name="camera_lab_angle_test_stop">Стоп теста</string>
-    <string name="camera_lab_angle_test_interrupted">Тест прерван. Уже отправленная команда угла может ещё выполняться; гимбал не останавливается этой кнопкой.</string>
-    <string name="camera_lab_move_range_start">MOVE-тест границ</string>
-    <string name="camera_lab_move_range_stop">Стоп MOVE-теста</string>
-    <string name="camera_lab_move_range_confirm">Тест выполнит медленный MOVE-обход рабочих границ Pan и Pitch, останавливаясь за 5° до спецификационных пределов, затем вернётся к исходной позе. Тест длительный (обычно до ~15 минут); каждый участок ограничен таймаутом 4 минуты. Остановите запись, установите камеру устойчиво и освободите весь путь гимбала; не включайте панорамный режим камеры и будьте рядом с кнопкой остановки. Механических упоров тест не касается. Запустить?</string>
-    <string name="camera_lab_move_range_stopped">MOVE остановлен. Сначала проверьте текущую позу GET_ANGLE; автоматический возврат после аварийной остановки не выполняется.</string>
-    <string name="camera_lab_angle_test_confirm">Будет выполнена серия отдельных SET_ANGLE на ±5° от текущего GET_ANGLE по yaw/pitch с возвратом в исходную точку. Консервативные пределы взяты из протокольного исследования Luna Ultra FW 1.1.15, это не спецификация производителя; на FW 1.2.7 границы могут отличаться. Область около yaw hard-stop исключается. Не запускайте панораму, освободите ход гимбала. Продолжить?</string>
-    <string name="camera_lab_log_title">Журнал теста и команд</string>
-    <string name="camera_lab_log_copy">Скопировать журнал</string>
-    <string name="camera_lab_log_clear">Очистить</string>
-    <string name="camera_lab_log_copied">Журнал скопирован в буфер</string>
-    <string name="camera_lab_log_empty">Журнал пуст</string>
     <string name="camera_lab_not_connected">Камера не подключена</string>
-    <string name="camera_lab_busy">Остановите панораму перед изменением параметров или тестом угла</string>
     <string name="camera_lab_reading">Чтение настроек…</string>
     <string name="camera_lab_applying">Запись параметров…</string>
     <string name="camera_lab_done">Запись завершена; перечитываю значения для проверки</string>
-    <string name="camera_lab_confirm_angle">Будет отправлен SET_ANGLE: yaw %1$.2f°, pitch %2$.2f° (шаг от последнего GET: %3$.2f° / %4$.2f°). Продолжить?</string>
-    <string name="camera_lab_angle_result">Ответ SET_ANGLE: code=%1$d grf=%2$s; поза ответа yaw=%3$s pitch=%4$s. Отдельно перечитайте GET_ANGLE.</string>
     <string name="camera_lab_error">Ошибка: %1$s</string>
     <string-array name="camera_lab_format_values">
         <item>4:3 · 3520×2644 (34)</item>
@@ -193,19 +181,27 @@
         <item>Русский</item>
     </string-array>
     <string name="settings_camera">Камера</string>
-    <string name="settings_camera_lab">Экспериментальные параметры фото и углы</string>
+    <string name="settings_photo_options">Параметры фото камеры</string>
+    <string name="settings_pano_plan">Распределение кадров панорамы</string>
+    <string name="settings_plan_fixed_layout">Ровно 27 кадров: 6 / 7 / 7 / 6 + зенит (число и порядок фиксированы)</string>
+    <string name="settings_plan_pan_min">Pan min, °</string>
+    <string name="settings_plan_pan_max">Pan max, °</string>
+    <string name="settings_plan_row_1">Pitch · ряд 1 · 6 кадров, °</string>
+    <string name="settings_plan_row_2">Pitch · ряд 2 · 7 кадров, °</string>
+    <string name="settings_plan_row_3">Pitch · ряд 3 · 7 кадров, °</string>
+    <string name="settings_plan_row_4">Pitch · ряд 4 · 6 кадров, °</string>
+    <string name="settings_plan_limits">Допустимо: Pan −55,5…233,5°; Pitch рядов −55,5…+89,9°. Это безопасная зона внутри опубликованных границ Insta360 с отступом не менее 1,5°; +90° зарезервирован для кадра зенита. Pitch рядов вводится снизу вверх и должен возрастать.</string>
+    <string name="settings_plan_zenith">Кадр 27 · зенит +90° (фиксировано)</string>
+    <string name="settings_plan_save">Сохранить раскладку</string>
+    <string name="settings_plan_saved">Раскладка кадров сохранена</string>
+    <string name="settings_plan_invalid">Проверьте диапазон Pan и Pitch: углы должны быть в безопасных пределах производителя, ряды Pitch — возрастать снизу вверх.</string>
+    <string name="settings_plan_invalid_value">Угол вне допустимого диапазона или ряд нарушает порядок снизу вверх</string>
     <string name="settings_host">IP-адрес</string>
     <string name="settings_port">Порт</string>
     <string name="settings_timeout">Таймаут команды (мс)</string>
     <string name="settings_wifi">Wi-Fi камеры</string>
     <string name="settings_wifi_forget">Удалить запомненные сеть и пароль</string>
     <string name="settings_wifi_forget_done">Креденциалы Wi-Fi удалены</string>
-    <string name="settings_gimbal">Гимбал</string>
-    <string name="settings_pan_limits">Диапазон pan (°)</string>
-    <string name="settings_tilt_limits">Диапазон tilt (°)</string>
-    <string name="settings_angular_scale">Измеренный угловой фактор</string>
-    <string name="settings_invert_pan">Инвертировать pan</string>
-    <string name="settings_invert_tilt">Инвертировать tilt</string>
     <string name="settings_data">Данные</string>
     <string name="settings_clear">Очистить все данные приложения</string>
     <string name="settings_clear_action">Очистить</string>
