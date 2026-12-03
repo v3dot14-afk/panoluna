@@ -18,14 +18,16 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiConsumer;
 
 /**
  * TCP-транспорт протокола UCD2: установочный кадр и поддержание связи, чтение фреймов и сопоставление
  * ответов с запросами.
  *
- * Ответ связывается с командой по {@code requestId}, не по sequence number. Чтение сокета
- * выполняет отдельный поток; MEDIA-фреймы передаются слушателю отдельно от ответов команд.
- * Камера допускает одну управляющую сессию, поэтому перед подключением нужно закрыть
+ * Ответ связывается с командой по {@code requestId}, не по sequence number. Поздние ответы
+ * после таймаута без ожидающего {@code requestId} отбрасываются, а не передаются как уведомления.
+ * Чтение сокета выполняет отдельный поток; MEDIA-фреймы передаются слушателю отдельно от
+ * ответов команд. Камера допускает одну управляющую сессию, поэтому перед подключением нужно закрыть
  * официальное приложение Insta360. Класс не определяет, была ли команда применена камерой:
  * он доставляет полученный фрейм вызывающему коду.
  */
@@ -41,6 +43,21 @@ public final class CameraConnection {
 
         /** Получен видеокадр (основной под-поток 0x20), данные в формате Annex-B. */
         void onVideoFrame(byte[] annexB);
+    }
+
+    /** Таймаут конкретного запроса; отдельный тип позволяет безопасно повторить read-only GET. */
+    public static final class RequestTimeoutException extends IOException {
+        public final int commandCode;
+        public final int requestId;
+        public final long timeoutMs;
+
+        public RequestTimeoutException(int commandCode, int requestId, long timeoutMs) {
+            super("Нет ответа на команду " + commandCode + " за " + timeoutMs
+                    + " мс (requestId " + requestId + ")");
+            this.commandCode = commandCode;
+            this.requestId = requestId;
+            this.timeoutMs = timeoutMs;
+        }
     }
 
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
@@ -129,19 +146,28 @@ public final class CameraConnection {
         final int id = nextRequestId();
         final CompletableFuture<Ucd2.Frame> future = new CompletableFuture<Ucd2.Frame>();
         pending.put(id, future);
+        // Ограниченное ожидание может завершиться раньше таймаута транспорта. Сразу удаляем
+        // отменённый запрос, чтобы поздний ответ не нашёл для себя ожидающий future.
+        future.whenComplete(new BiConsumer<Ucd2.Frame, Throwable>() {
+            @Override
+            public void accept(Ucd2.Frame frame, Throwable error) {
+                if (future.isCancelled()) {
+                    pending.remove(id, future);
+                }
+            }
+        });
         try {
             sendRaw(Ucd2.command(nextSequence(), code, id, payload == null ? new byte[0] : payload));
         } catch (IOException e) {
-            pending.remove(id);
+            pending.remove(id, future);
             future.completeExceptionally(e);
             return future;
         }
         scheduler.schedule(new Runnable() {
             @Override
             public void run() {
-                if (pending.remove(id) != null) {
-                    future.completeExceptionally(new IllegalStateException(
-                            "Нет ответа на команду " + code + " за " + timeoutMs + " мс"));
+                if (pending.remove(id, future)) {
+                    future.completeExceptionally(new RequestTimeoutException(code, id, timeoutMs));
                 }
             }
         }, timeoutMs, TimeUnit.MILLISECONDS);
@@ -275,14 +301,14 @@ public final class CameraConnection {
                 }
                 // Нотификации (code >= 0x2000) НЕ должны забирать реплики запросов:
                 // иначе нотификация потребляет ответ TAKE_PICTURE/START_LIVE_STREAM,
-                // запрос висит до таймаута и падает — панорама выходит в ERROR на первом
-                // кадре, гимбал замер. Как исправил Ripwords в PR #15.
-                CompletableFuture<Ucd2.Frame> waiter = null;
+                // запрос висит до таймаута и падает. Ответы сопоставляются только по
+                // requestId. Поздний ответ истёкшего запроса и ответ fire-команды не являются
+                // нотификациями — их нужно отбросить, а не отдавать слушателям приложения.
                 if (!frame.isNotification()) {
-                    waiter = pending.remove(frame.requestId);
-                }
-                if (waiter != null) {
-                    waiter.complete(frame);
+                    CompletableFuture<Ucd2.Frame> waiter = pending.remove(frame.requestId);
+                    if (waiter != null) {
+                        waiter.complete(frame);
+                    }
                     return;
                 }
                 Listener l = listener;

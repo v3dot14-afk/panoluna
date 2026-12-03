@@ -1,7 +1,10 @@
 package com.panoluna.app.camera;
 
 import com.panoluna.app.data.Settings;
+import com.panoluna.app.net.CameraConnection;
 import com.panoluna.app.proto.ProtoCodes;
+
+import java.util.concurrent.TimeoutException;
 
 /**
  * Управление гимбалом Luna Ultra абсолютными углами.
@@ -19,6 +22,9 @@ public final class Gimbal {
     public interface Callback {
         void onDone(boolean reached);
     }
+
+    private static final int MAX_GET_ANGLE_RETRIES = 2;
+    private static final long GET_ANGLE_RETRY_DELAY_MS = 180L;
 
     private final Settings settings;
     private final Object lock = new Object();
@@ -66,9 +72,11 @@ public final class Gimbal {
      * кадрами. Метод блокирующий — вызывать из рабочего потока.
      *
      * Точка считается достигнутой только когда два подряд замера показали цель в допуске
-     * {@link PanoPlan#YAW_PITCH_TOLERANCE_DEG} при grf=0 (гимбал остановлен). Любой сбой —
-     * неполный GET_ANGLE, выход измеренного Pan за опубликованный рабочий диапазон,
-     * неподвижная поза или таймаут — возвращает false, и планировщик не снимает кадр.
+     * {@link PanoPlan#YAW_PITCH_TOLERANCE_DEG} при grf=0 (гимбал остановлен). Изолированный
+     * таймаут read-only GET_ANGLE пережидается максимум двумя повторами; повтор получает новый
+     * requestId, а поздний ответ не может подтвердить следующую выборку. Неполный ответ,
+     * серия таймаутов, выход Pan за безопасный диапазон, неподвижная поза или общий таймаут
+     * возвращают false, и планировщик не снимает кадр.
      *
      * @param targetPan   непрерывный Pan плана, −55,5…233,5°
      * @param targetPitch pitch SET_ANGLE, −55,5…+90°
@@ -109,7 +117,9 @@ public final class Gimbal {
                         .append(" pitch=").append(round(targetPitch))
                         .append(" grf=").append(commandReply.grf)
                         .append(" raw=").append(commandReply.rawHex).append("; ");
-                CameraClient.GimbalAngle baseline = client.fetchGimbalAngleBlocking(requestTimeoutMs);
+                AngleSample baselineSample = fetchAngleWithRetry(client, requestTimeoutMs,
+                        deadline, detail);
+                CameraClient.GimbalAngle baseline = baselineSample.angle;
                 if (baseline.yaw == null || baseline.pitch == null || baseline.grf == null) {
                     failure = "GET_ANGLE baseline неполный";
                 } else {
@@ -122,7 +132,9 @@ public final class Gimbal {
                     lastProgressAt = System.currentTimeMillis();
                     resetPosition(actualYaw, actualPitch);
                     while (System.currentTimeMillis() < deadline) {
-                        CameraClient.GimbalAngle angle = client.fetchGimbalAngleBlocking(requestTimeoutMs);
+                        AngleSample sample = fetchAngleWithRetry(client, requestTimeoutMs,
+                                deadline, detail);
+                        CameraClient.GimbalAngle angle = sample.angle;
                         if (angle.responseCode != ProtoCodes.RESPONSE_OK || angle.yaw == null
                                 || angle.pitch == null || angle.grf == null) {
                             failure = "GET_ANGLE вернул неполный/ошибочный ответ";
@@ -139,8 +151,16 @@ public final class Gimbal {
                         }
                         resetPosition(actualYaw, actualPitch);
                         long now = System.currentTimeMillis();
-                        if (Math.abs(actualPan - lastProgressPan) > 0.15f
-                                || Math.abs(actualPitch - lastProgressPitch) > 0.15f) {
+                        boolean poseChanged = Math.abs(actualPan - lastProgressPan) > 0.15f
+                                || Math.abs(actualPitch - lastProgressPitch) > 0.15f;
+                        if (sample.retries > 0) {
+                            // После пропущенного чтения нельзя утверждать, что два успешных
+                            // ответа были последовательными или что мотор стоял всё это время.
+                            stablePolls = 0;
+                            lastProgressPan = actualPan;
+                            lastProgressPitch = actualPitch;
+                            lastProgressAt = now;
+                        } else if (poseChanged) {
                             lastProgressPan = actualPan;
                             lastProgressPitch = actualPitch;
                             lastProgressAt = now;
@@ -214,6 +234,64 @@ public final class Gimbal {
                             : "— НЕ достигнута: " + failure));
         }
         callback.onDone(reached);
+    }
+
+    /**
+     * Каждый опрос получает новый requestId. CameraConnection удаляет запрос по таймауту,
+     * поэтому поздний ответ не может подтвердить эту новую read-only выборку.
+     */
+    private static AngleSample fetchAngleWithRetry(CameraClient client, long requestTimeoutMs,
+                                                    long deadline, StringBuilder detail)
+            throws Exception {
+        int retries = 0;
+        while (true) {
+            long remaining = deadline - System.currentTimeMillis();
+            // Оставляем запас на ограниченное ожидание CameraClient и не начинаем запрос,
+            // который может выйти за общий таймаут перемещения.
+            if (remaining <= 500L) {
+                throw new TimeoutException("истёк общий таймаут ожидания GET_ANGLE");
+            }
+            long attemptTimeoutMs = Math.min(requestTimeoutMs, remaining - 500L);
+            try {
+                return new AngleSample(client.fetchGimbalAngleBlocking(attemptTimeoutMs), retries);
+            } catch (Exception error) {
+                if (!isReadTimeout(error) || retries >= MAX_GET_ANGLE_RETRIES
+                        || !client.isConnected()) {
+                    throw error;
+                }
+                retries++;
+                detail.append("GET_ANGLE timeout; повтор ").append(retries).append('/')
+                        .append(MAX_GET_ANGLE_RETRIES).append(" с новым requestId; ");
+                long delay = Math.min(GET_ANGLE_RETRY_DELAY_MS,
+                        deadline - System.currentTimeMillis());
+                if (delay <= 0L) {
+                    throw new TimeoutException("истёк общий таймаут ожидания GET_ANGLE");
+                }
+                Thread.sleep(delay);
+            }
+        }
+    }
+
+    private static boolean isReadTimeout(Throwable error) {
+        Throwable current = error;
+        while (current != null) {
+            if (current instanceof CameraConnection.RequestTimeoutException
+                    || current instanceof TimeoutException) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
+    private static final class AngleSample {
+        final CameraClient.GimbalAngle angle;
+        final int retries;
+
+        AngleSample(CameraClient.GimbalAngle angle, int retries) {
+            this.angle = angle;
+            this.retries = retries;
+        }
     }
 
     private static String round(float value) {

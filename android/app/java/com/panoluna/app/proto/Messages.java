@@ -272,12 +272,26 @@ public final class Messages {
         return uri;
     }
 
-    /** CameraCaptureStatus: state=1 (состояние), capture_time=2 (время съёмки). В ответе сообщение вложено в поле 1. */
-    public static int captureState(byte[] payload, boolean nested) {
+    /** CameraCaptureStatus: state=1; в ответе GET сообщение вложено в поле 1. */
+    public static Integer captureStateOrNull(byte[] payload, boolean nested) {
         Proto.Reader r = new Proto.Reader(payload);
         Integer state = nested
                 ? r.intOrNull(1, ProtoCodes.CaptureStatusField.STATE)
                 : r.intOrNull(ProtoCodes.CaptureStatusField.STATE);
+        if (state == null && nested) {
+            Proto.Field status = r.find(1);
+            // Пустое вложенное proto-сообщение означает значения по умолчанию (state=0).
+            // Полностью пустой/неверный ответ GET не содержит внешнего поля и остаётся unknown.
+            if (status != null && status.isLength() && status.length.length == 0) {
+                return ProtoCodes.CaptureState.NOT_CAPTURE;
+            }
+        }
+        return state;
+    }
+
+    /** Для потребителей без решений о готовности; проверки idle должны использовать OrNull. */
+    public static int captureState(byte[] payload, boolean nested) {
+        Integer state = captureStateOrNull(payload, nested);
         return state == null ? ProtoCodes.CaptureState.NOT_CAPTURE : state;
     }
 

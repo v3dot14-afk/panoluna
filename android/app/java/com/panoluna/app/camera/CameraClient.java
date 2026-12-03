@@ -10,8 +10,12 @@ import com.panoluna.app.proto.Proto;
 import com.panoluna.app.proto.ProtoCodes;
 import com.panoluna.app.proto.Ucd2;
 
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Высокоуровневые команды камере и разбор ответов протокола {@code insta360.messages}.
@@ -154,18 +158,41 @@ public final class CameraClient {
      */
     public GimbalAngle setGimbalAngleBlocking(float roll, float pitch, float yaw,
                                                long timeoutMs) throws Exception {
-        Ucd2.Frame frame = connection.request(ProtoCodes.GIMBAL_CONTROL,
-                Messages.gimbalSetAngle(roll, pitch, yaw), timeoutMs).get(timeoutMs + 500L,
-                java.util.concurrent.TimeUnit.MILLISECONDS);
+        Ucd2.Frame frame = requestBlocking(ProtoCodes.GIMBAL_CONTROL,
+                Messages.gimbalSetAngle(roll, pitch, yaw), timeoutMs);
         return parseGimbalAngle(frame);
     }
 
     /** Синхронно читает фактический угол (GET_ANGLE) из рабочего потока панорамы. */
     public GimbalAngle fetchGimbalAngleBlocking(long timeoutMs) throws Exception {
-        Ucd2.Frame frame = connection.request(ProtoCodes.GIMBAL_CONTROL,
-                Messages.gimbalGetAngle(), timeoutMs).get(timeoutMs + 500L,
-                java.util.concurrent.TimeUnit.MILLISECONDS);
+        Ucd2.Frame frame = requestBlocking(ProtoCodes.GIMBAL_CONTROL,
+                Messages.gimbalGetAngle(), timeoutMs);
         return parseGimbalAngle(frame);
+    }
+
+    /**
+     * Ограниченно ждёт синхронную команду камеры и сохраняет тип ошибки транспорта, чтобы
+     * GET_ANGLE мог отличить отсутствие ответа от ошибочного ответа камеры.
+     */
+    private Ucd2.Frame requestBlocking(int code, byte[] payload, long timeoutMs) throws Exception {
+        CompletableFuture<Ucd2.Frame> future = connection.request(code, payload, timeoutMs);
+        try {
+            return future.get(Math.max(1L, timeoutMs) + 500L, TimeUnit.MILLISECONDS);
+        } catch (ExecutionException error) {
+            Throwable cause = error.getCause();
+            if (cause instanceof Exception) {
+                throw (Exception) cause;
+            }
+            throw error;
+        } catch (InterruptedException error) {
+            future.cancel(false);
+            throw error;
+        } catch (TimeoutException error) {
+            // Таймаут соединения может задержаться из-за занятого планировщика; отменяем
+            // запрос явно. Новый requestId изолирует любой поздний ответ от следующего запроса.
+            future.cancel(false);
+            throw error;
+        }
     }
 
     private static GimbalAngle parseGimbalAngle(Ucd2.Frame frame) {
@@ -311,45 +338,44 @@ public final class CameraClient {
     }
 
     /**
-     * Разблокирует камеру, зависшую в состоянии съёмки.
+     * Синхронно пытается восстановить зависшую цепочку захвата.
      *
-     * Снимок в выбранном на камере режиме проходит через ту же цепочку, что держит
-     * предпросмотр в реальном времени. Если камера не закрыла цикл захвата (статус остаётся «занято» дольше
-     * заданного таймаута), повторный START_LIVE_STREAM может восстановить цепочку.
-     * Это попытка восстановления, которая не подтверждает целостность записанного файла. Такой же приём используется в
-     * ensureRunningForCapture() в PreviewController эталона.
+     * После ответа или таймаута обеих команд вызывающий код обязан отдельно запросить статус
+     * и не продолжать съёмку, пока камера явно не сообщит idle. В панораме вызывается только
+     * из рабочего потока, не из UI.
      */
     public void recoverFromStuckCapture() {
-        io.execute(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    connection.request(ProtoCodes.SET_ACCESS_CAMERA_FILE_STATE,
-                            Messages.setAccessCameraFileState(5),
-                            settings.getRequestTimeoutMs()).get();
-                } catch (Throwable ignored) {
-                    // Старая прошивка может не знать эту команду.
-                }
-                try {
-                    connection.request(ProtoCodes.START_LIVE_STREAM,
-                            Messages.startLiveStream(),
-                            settings.getRequestTimeoutMs()).get();
-                } catch (Throwable ignored) {
-                    // Ответ не гарантирует запуск видеопотока; важен сам факт повторной команды START
-                }
-            }
-        });
+        try {
+            requestBlocking(ProtoCodes.SET_ACCESS_CAMERA_FILE_STATE,
+                    Messages.setAccessCameraFileState(5), settings.getRequestTimeoutMs());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return;
+        } catch (Exception ignored) {
+            // Старая прошивка может не знать эту команду; всё равно пробуем START.
+        }
+        try {
+            requestBlocking(ProtoCodes.START_LIVE_STREAM,
+                    Messages.startLiveStream(), settings.getRequestTimeoutMs());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (Exception ignored) {
+            // Ответ START не гарантирует, что поток запущен; статус захвата читается отдельно.
+        }
     }
 
     /** Занята ли камера съёмкой прямо сейчас (короткий запрос, не блокирует надолго). */
     public boolean isCaptureStuck() {
         try {
-            Ucd2.Frame frame = connection.request(ProtoCodes.GET_CURRENT_CAPTURE_STATUS,
-                    new byte[0], 2500L).get();
-            int state = Messages.captureState(frame.payload, true);
-            return ProtoCodes.CaptureState.isBusy(state);
+            Ucd2.Frame frame = requestBlocking(ProtoCodes.GET_CURRENT_CAPTURE_STATUS,
+                    new byte[0], 2500L);
+            if (frame.code != ProtoCodes.RESPONSE_OK) {
+                return true;
+            }
+            Integer state = Messages.captureStateOrNull(frame.payload, true);
+            return state == null || ProtoCodes.CaptureState.isBusy(state);
         } catch (Exception e) {
-            // Нет ответа — считаем, что камера ещё не освободилась.
+            // Нет ответа или неполный статус — не считаем камеру свободной.
             return true;
         }
     }
@@ -468,23 +494,26 @@ public final class CameraClient {
             @Override
             public void run() {
                 long deadline = System.currentTimeMillis() + timeoutMs;
-                int polls = 0;
                 while (System.currentTimeMillis() < deadline) {
+                    if (!connection.isConnected()) {
+                        postBoolean(callback, false);
+                        return;
+                    }
                     final boolean[] idle = new boolean[]{false};
                     try {
-                        // Опрос РАЗРЕЖЕН: каждые 1500 мс, а не 500. Снимок 48 МП пишется
-                        // на камеру несколько секунд, и частые запросы статуса
-                        // конкурируют с записью — камера не справляется и рвёт сессию.
-                        Ucd2.Frame frame = connection.request(
-                                ProtoCodes.GET_CURRENT_CAPTURE_STATUS, new byte[0], 2500L).get();
-                        int state = Messages.captureState(frame.payload, true);
-                        idle[0] = !ProtoCodes.CaptureState.isBusy(state);
+                        // Между запросами оставляем паузу 1500 мс, а не 500: снимок 48 МП
+                        // пишется несколько секунд, и частые проверки статуса конкурируют
+                        // с записью — камера не справляется и рвёт сессию.
+                        Ucd2.Frame frame = requestBlocking(
+                                ProtoCodes.GET_CURRENT_CAPTURE_STATUS, new byte[0], 2500L);
+                        Integer state = Messages.captureStateOrNull(frame.payload, true);
+                        idle[0] = frame.code == ProtoCodes.RESPONSE_OK && state != null
+                                && !ProtoCodes.CaptureState.isBusy(state);
                     } catch (Exception e) {
                         // Таймаут статуса — не повод считать камеру свободной: она может
                         // писать файл. Продолжаем ждать до общего дедлайна.
                         idle[0] = false;
                     }
-                    polls++;
                     if (idle[0]) {
                         postBoolean(callback, true);
                         return;

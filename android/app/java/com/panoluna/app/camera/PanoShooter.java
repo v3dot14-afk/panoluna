@@ -23,9 +23,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *   SET_ANGLE и подтверждается последовательными GET_ANGLE до съёмки.
  *
  * Порядок важен: TAKE_PICTURE отвечает, когда камера **приняла** кадр, а не когда записала
- * файл. Сделать следующий фото раньше записи предыдущего — значит потерять кадр, поэтому
- * после каждого тикается ожидание завершения захвата (awaitCaptureIdle) перед следующей
- * точкой. Снимки сохраняются **на камеру**.
+ * файл. Перед движением к следующей точке и новым TAKE_PICTURE планировщик ждёт
+ * подтверждения idle, поэтому кадры не пересекаются, а движение не начинается во время
+ * неизвестной фазы экспозиции/записи. Снимки сохраняются **на камеру**.
  *
  * Пауза/стоп кооперативны: они не перебивают команду посредине, а завершают захват в
  * безопасный момент (между кадрами, при неподвижном гимбале).
@@ -189,6 +189,28 @@ public final class PanoShooter {
 
     private void runPlan() {
         List<PanoPlan.Shot> shots = plan.shots();
+        if (cursor == 0) {
+            // Защищаем и первый кадр нового запуска: камера могла ещё записывать последний
+            // кадр предыдущей панорамы. Сначала подтверждаем idle, только потом трогаем гимбал.
+            log("Проверяю готовность камеры перед первым движением");
+            if (!awaitCameraReady(shots.size())) {
+                if (stopRequested.get()) {
+                    setState(State.STOPPED);
+                    return;
+                }
+                setState(State.ERROR);
+                publishError("Камера не подтвердила готовность перед началом панорамы");
+                return;
+            }
+            if (stopRequested.get()) {
+                setState(State.STOPPED);
+                return;
+            }
+            if (pauseRequested.get()) {
+                setState(State.PAUSED);
+                return;
+            }
+        }
         // Только обычный одиночный кадр; встроенная панорама камеры не запускается.
         if (!enterSingleMode()) {
             log("Не удалось подтвердить режим фото: съёмка продолжается");
@@ -290,8 +312,8 @@ public final class PanoShooter {
             final PanoPlan.Shot shot = shots.get(cursor);
             // Проверки паузы и стопа ОБЯЗАТЕЛЬНЫ до снимка и НЕ зависят от positioned:
             // иначе нажатие «Стоп» сразу после кадра делало бы ещё один снимок (при
-            // positioned=true этот блок пропускался). К этому месту камера уже
-            // дописала кадр: каждая итерация заканчивается awaitWrite().
+            // positioned=true этот блок пропускался). Перед каждым снимком, кроме первого,
+            // предыдущий проход уже подтвердил idle камеры.
             if (stopRequested.get()) {
                 setState(State.STOPPED);
                 return;
@@ -300,8 +322,8 @@ public final class PanoShooter {
                 setState(State.PAUSED);
                 return;
             }
-            // Обычно гимбал уже на месте: предыдущий проход отвёл его к этой точке
-            // ОДНОВРЕМЕННО с записью предыдущего кадра.
+            // Обычно гимбал уже на месте: предыдущий проход переместил его к этой точке
+            // после того, как камера подтвердила завершение предыдущего захвата.
             if (!positioned) {
                 boolean reached = moveTo(shot);
                 if (!reached) {
@@ -326,28 +348,41 @@ public final class PanoShooter {
                 // cursor++ шёл всегда, и итог сообщал полный план, хотя последний
                 // кадр был отклонён камерой.
                 setState(State.ERROR);
-                publishError("Кадр " + (cursor + 1) + " не снят после двух попыток"
-                        + (lastError == null ? "" : ": " + lastError));
+                publishError("Кадр " + (cursor + 1) + " не снят"
+                        + (lastError == null ? " после двух попыток" : ": " + lastError));
                 return;
             }
             shotsDone++;
             cursor++;
             publishProgress(cursor, shots.size());
 
-            // Сначала дожидаемся записи предыдущего кадра, затем выполняем одну SET_ANGLE
-            // и сериализованные GET_ANGLE опросы, не конкурируя с capture-командами.
-            boolean writeWaitedBeforeMove = false;
-            if (cursor < shots.size() && !stopRequested.get() && !pauseRequested.get()) {
-                awaitWrite(false);
-                writeWaitedBeforeMove = true;
-            }
-            if (cursor < shots.size() && !stopRequested.get() && !pauseRequested.get()) {
+            if (cursor < shots.size()) {
+                // До любого движения и следующего кадра камера должна подтвердить, что
+                // текущий захват закончен. Отдельного сигнала «экспозиция завершена, запись
+                // ещё идёт» протокол не даёт — не двигаем гимбал во время неизвестной фазы.
+                if (!awaitCameraReady(shots.size())) {
+                    if (stopRequested.get()) {
+                        setState(State.STOPPED);
+                        return;
+                    }
+                    setState(State.ERROR);
+                    publishError("Остановлено после кадра " + cursor
+                            + ": камера не подтвердила готовность перед кадром "
+                            + (cursor + 1));
+                    return;
+                }
+                if (stopRequested.get()) {
+                    setState(State.STOPPED);
+                    return;
+                }
+                if (pauseRequested.get()) {
+                    setState(State.PAUSED);
+                    return;
+                }
+
                 PanoPlan.Shot next = shots.get(cursor);
                 positioned = moveTo(next);
                 if (!positioned) {
-                    if (!writeWaitedBeforeMove) {
-                        awaitWrite(false);
-                    }
                     // «Стоп» сам гасит гимбал, поэтому неподтверждённый угол в этот момент —
                     // ожидаемое следствие команды пользователя, а не сбой съёмки.
                     if (stopRequested.get()) {
@@ -362,12 +397,6 @@ public final class PanoShooter {
                     publishError("Остановлено до кадра " + (cursor + 1)
                             + ": GET_ANGLE не подтвердил точку " + next.label());
                     return;
-                }
-            }
-            // Если был запрос остановки до движения — дождаться завершения записи.
-            if (cursor < shots.size()) {
-                if (!writeWaitedBeforeMove) {
-                    awaitWrite(false);
                 }
             } else {
                 awaitWriteTail();
@@ -409,6 +438,27 @@ public final class PanoShooter {
             sleep(1000L * attempt);
         }
         return false;
+    }
+
+    /**
+     * Подтверждает idle камеры; если управляющий сокет оборвался, восстанавливает его и
+     * повторно читает статус. После любого отказа движение и следующий кадр запрещены.
+     */
+    private boolean awaitCameraReady(int total) {
+        if (!camera.isConnected()) {
+            log("Соединение потеряно перед проверкой готовности: переподключаюсь");
+            if (!reconnect(total)) {
+                return false;
+            }
+        }
+        if (awaitWrite()) {
+            return true;
+        }
+        if (stopRequested.get() || camera.isConnected()) {
+            return false;
+        }
+        log("Соединение потеряно при проверке статуса: переподключаюсь и проверяю снова");
+        return reconnect(total) && awaitWrite();
     }
 
     private boolean moveTo(final PanoPlan.Shot shot) {
@@ -474,11 +524,13 @@ public final class PanoShooter {
         // кадр из готовой панорамы: один недостающий кадр — дырка в сфере.
         for (int attempt = 1; attempt <= 2; attempt++) {
             if (attempt > 1) {
-                // Перед повтором разблокируем камеру: после таймаута она может
-                // остаться в состоянии съёмки, и повтор тоже не ответит.
-                log("Кадр " + (cursor + 1) + ": повторная попытка");
-                camera.recoverFromStuckCapture();
-                sleep(1500L);
+                // Таймаут TAKE_PICTURE не доказывает, был ли кадр принят. Перед повтором
+                // требуем отдельное подтверждение idle, иначе не рискуем вторым захватом.
+                log("Кадр " + (cursor + 1) + ": проверяю готовность камеры перед повтором");
+                if (!awaitCameraReady(plan.size())) {
+                    lastError = "камера не подтвердила готовность перед повторным снимком";
+                    return false;
+                }
             }
             if (shootOnce(shot)) {
                 return true;
@@ -490,35 +542,50 @@ public final class PanoShooter {
         return false;
     }
 
-    /** Одна попытка кадра. true — камера приняла снимок. */
+    /** Одна попытка кадра. true — камера ответила, что приняла снимок. */
     private boolean shootOnce(final PanoPlan.Shot shot) {
         final Object lock = new Object();
         final String[] uri = new String[1];
         final String[] error = new String[1];
+        final boolean[] completed = new boolean[1];
         // Обычный одиночный кадр: без isInstaPanoEnabled. Файл сохраняется на камеру.
         camera.takePicture(new CameraClient.Callback<String>() {
             @Override
             public void onResult(String value) {
-                uri[0] = value;
                 synchronized (lock) {
+                    uri[0] = value;
+                    completed[0] = true;
                     lock.notifyAll();
                 }
             }
 
             @Override
             public void onError(String message) {
-                error[0] = message;
                 synchronized (lock) {
+                    error[0] = message;
+                    completed[0] = true;
                     lock.notifyAll();
                 }
             }
         });
         synchronized (lock) {
+            long deadline = System.currentTimeMillis() + 20_000L;
             try {
-                lock.wait(20_000L);
+                while (!completed[0]) {
+                    long remaining = deadline - System.currentTimeMillis();
+                    if (remaining <= 0L) {
+                        break;
+                    }
+                    lock.wait(remaining);
+                }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
+        }
+        if (!completed[0]) {
+            lastError = "таймаут ответа TAKE_PICTURE";
+            log("Снимок " + (cursor + 1) + " не подтвердился: " + lastError);
+            return false;
         }
         if (error[0] != null) {
             // Состояние ERROR ставит внешний shoot(): здесь ещё есть вторая попытка.
@@ -538,22 +605,11 @@ public final class PanoShooter {
     }
 
     /**
-     * Ждёт, пока камера запишет кадр.
-     *
-     * Вызывается ПОСЛЕ движения гимбала к следующей точке, а не до него: движение
-     * целиком прячется внутри окна записи. Снимок камера принимает сразу (TAKE_PICTURE
-     * отвечает на приём), запись идёт своим каналом и движению не мешает.
-     *
-     * @param moved гимбал уже поехал — тогда в журнал пишется, что запись и движение
-     *              шли одновременно; иначе сообщение прежнее.
-     */
-    /**
      * Короткая проверка после последнего кадра.
      *
-     * Полное ожидание «камера свободна» здесь бесполезно: снимок уже принят, файл
-     * допишется сам, а лишние 5 секунд висят в конце панорамы. Но и уходить сразу
-     * нельзя: если камера ещё в цикле съёмки, следующий запуск начнётся на занятой
-     * камере. Поэтому даём 1.5 с и проверяем один раз.
+     * В конце этой панорамы ждать полный цикл не обязательно: файл допишется сам, а
+     * следующий запуск отдельно подтвердит idle до первого движения. Даём 1.5 с и
+     * проверяем статус один раз, чтобы показать в логе, завершилась ли запись.
      */
     private void awaitWriteTail() {
         sleep(1500L);
@@ -564,84 +620,116 @@ public final class PanoShooter {
         }
     }
 
-    private void awaitWrite(boolean moved) {
+    /**
+     * Ждёт подтверждённого завершения захвата перед движением гимбала и следующим кадром.
+     * Протокол не даёт отдельного сигнала окончания экспозиции при продолжающейся записи,
+     * поэтому движение не перекрывается с захватом. После восстановления возвращает false,
+     * если камера всё ещё занята или статус не удалось прочитать.
+     */
+    private boolean awaitWrite() {
         // Камере нужно время записать файл. Без паузы опрос статуса начинается в момент
         // записи и добавляет камере работы — она не справляется и рвёт сессию.
         sleep(500L);
         final Object idleLock = new Object();
         final boolean[] idle = new boolean[1];
+        final boolean[] completed = new boolean[1];
         camera.awaitCaptureIdle(25_000L, new CameraClient.Callback<Boolean>() {
             @Override
             public void onResult(Boolean value) {
-                idle[0] = Boolean.TRUE.equals(value);
                 synchronized (idleLock) {
+                    idle[0] = Boolean.TRUE.equals(value);
+                    completed[0] = true;
                     idleLock.notifyAll();
                 }
             }
 
             @Override
             public void onError(String message) {
-                idle[0] = false;
                 synchronized (idleLock) {
+                    idle[0] = false;
+                    completed[0] = true;
                     idleLock.notifyAll();
                 }
             }
         });
         synchronized (idleLock) {
+            long deadline = System.currentTimeMillis() + 28_000L;
             try {
-                idleLock.wait(28_000L);
+                while (!completed[0]) {
+                    long remaining = deadline - System.currentTimeMillis();
+                    if (remaining <= 0L) {
+                        break;
+                    }
+                    idleLock.wait(remaining);
+                }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
         }
         if (idle[0]) {
-            log(moved ? "Камера свободна: гимбал уже на следующей точке"
-                    : "Камера свободна: движение к следующей точке");
-        } else {
-            // Не дождались за 25 с: камера не закрыла цикл съёмки (известная проблема
-            // Luna — в эталонах её лечат перезапуском стрима).
-            log("Камера зависла в съёмке дольше 25 с: разблокирую потоком");
-            camera.recoverFromStuckCapture();
-            sleep(3000L);
-            if (camera.isCaptureStuck()) {
-                log("Камера всё ещё занята после разблокировки: продолжаю, кадр может быть потерян");
-            } else {
-                log("Камера разблокирована");
-            }
-            sleep(settings.getPanoShotDelayMs());
+            log("Камера свободна: захват завершён");
+            return true;
         }
+
+        if (!camera.isConnected()) {
+            log("Нет соединения для проверки готовности камеры");
+            return false;
+        }
+
+        // Не дождались за 25 с: пробуем восстановить стрим, но не двигаемся и не снимаем,
+        // пока отдельный запрос статуса снова не подтвердит idle.
+        log("Камера не подтвердила завершение за 25 с: восстанавливаю стрим");
+        camera.recoverFromStuckCapture();
+        sleep(3000L);
+        if (camera.isCaptureStuck()) {
+            log("Камера всё ещё занята/статус недоступен: следующую точку не запускаю");
+            return false;
+        }
+        log("Камера разблокирована: захват завершён");
+        sleep(settings.getPanoShotDelayMs());
+        return true;
     }
 
-    /** Установить режим фото (photo_sub_mode = SINGLE) и дождатьсяConfirmation, с таймаутом. */
+    /** Установить режим фото (photo_sub_mode = SINGLE) и дождаться ответа с таймаутом. */
     private boolean enterSingleMode() {
         final Object lock = new Object();
         final boolean[] ok = new boolean[1];
+        final boolean[] completed = new boolean[1];
         camera.setPhotoSubMode(ProtoCodes.PhotoSubMode.SINGLE, new CameraClient.Callback<Boolean>() {
             @Override
             public void onResult(Boolean value) {
-                ok[0] = Boolean.TRUE.equals(value);
                 synchronized (lock) {
+                    ok[0] = Boolean.TRUE.equals(value);
+                    completed[0] = true;
                     lock.notifyAll();
                 }
             }
 
             @Override
             public void onError(String message) {
-                ok[0] = false;
                 synchronized (lock) {
+                    ok[0] = false;
+                    completed[0] = true;
                     lock.notifyAll();
                 }
             }
         });
         synchronized (lock) {
+            long deadline = System.currentTimeMillis() + 10_000L;
             try {
-                lock.wait(10_000L);
+                while (!completed[0]) {
+                    long remaining = deadline - System.currentTimeMillis();
+                    if (remaining <= 0L) {
+                        break;
+                    }
+                    lock.wait(remaining);
+                }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
         }
         // Сообщение печатает вызывающий: здесь дубль давал две одинаковые строки.
-        return ok[0];
+        return completed[0] && ok[0];
     }
 
     private void sleep(long ms) {

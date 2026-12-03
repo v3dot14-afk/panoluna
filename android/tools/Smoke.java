@@ -50,6 +50,20 @@ public final class Smoke {
         check((hello[8] & 0xFF) == 0 && (hello[11] & 0xFF) == 0, "hello нулевая длина");
         check(hello[12] == (byte) 0xf6 && hello[15] == 0x09, "hello токен");
 
+        // 4a. An explicit/default nested state can be idle; an empty response is unknown.
+        byte[] idleStatus = new Proto.Writer().message(1,
+                new Proto.Writer().int32(ProtoCodes.CaptureStatusField.STATE,
+                        ProtoCodes.CaptureState.NOT_CAPTURE).toByteArray()).toByteArray();
+        Integer parsedIdle = Messages.captureStateOrNull(idleStatus, true);
+        check(parsedIdle != null && parsedIdle == ProtoCodes.CaptureState.NOT_CAPTURE,
+                "explicit nested capture state zero is idle");
+        byte[] defaultIdleStatus = new Proto.Writer().message(1, new byte[0]).toByteArray();
+        check(Messages.captureStateOrNull(defaultIdleStatus, true)
+                        == ProtoCodes.CaptureState.NOT_CAPTURE,
+                "empty nested status uses the protobuf default state zero");
+        check(Messages.captureStateOrNull(new byte[0], true) == null,
+                "missing outer capture status remains unknown, not idle");
+
         // 5. Гимбал: поле 1 = 1 (MOVE), вложенное поле 2 с кодированием zig-zag.
         byte[] move = Messages.gimbalMove(-40, 60);
         Proto.Reader r = new Proto.Reader(move);
